@@ -5,7 +5,8 @@
     android:orientation="vertical"
     android:background="@color/study_bg">
 
-    <!-- Toolbar: navigation + address bar -->
+    <!-- Toolbar: back, omnibox pill (lock + address), reload, menu.
+         Forward / Home / History / About live in the overflow menu. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -22,13 +23,42 @@
             android:src="@drawable/ic_arrow_back"
             android:contentDescription="@string/desc_back" />
 
-        <ImageButton
-            android:id="@+id/buttonForward"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_arrow_forward"
-            android:contentDescription="@string/desc_forward" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingStart="12dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:background="@drawable/address_pill">
+
+            <ImageView
+                android:id="@+id/secureIcon"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_warning_small"
+                android:contentDescription="@string/desc_not_secure" />
+
+            <EditText
+                android:id="@+id/addressBar"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:background="@android:color/transparent"
+                android:hint="@string/address_hint"
+                android:inputType="textUri"
+                android:imeOptions="actionGo"
+                android:singleLine="true"
+                android:textSize="15sp"
+                android:textColor="@color/study_text"
+                android:textColorHint="#9AA0A6" />
+        </LinearLayout>
 
         <ImageButton
             android:id="@+id/buttonReload"
@@ -38,44 +68,13 @@
             android:src="@drawable/ic_refresh"
             android:contentDescription="@string/desc_reload" />
 
-        <EditText
-            android:id="@+id/addressBar"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="4dp"
-            android:layout_marginEnd="4dp"
-            android:background="@android:color/white"
-            android:padding="10dp"
-            android:hint="@string/address_hint"
-            android:inputType="textUri"
-            android:imeOptions="actionGo"
-            android:singleLine="true"
-            android:textSize="14sp"
-            android:textColor="@color/study_text" />
-
-        <ImageView
-            android:id="@+id/secureIcon"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:src="@drawable/ic_warning"
-            android:contentDescription="@string/desc_not_secure" />
-
         <ImageButton
-            android:id="@+id/buttonHome"
+            android:id="@+id/buttonMenu"
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_home"
-            android:contentDescription="@string/desc_home" />
-
-        <ImageButton
-            android:id="@+id/buttonHistory"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_history"
-            android:contentDescription="@string/desc_history" />
+            android:src="@drawable/ic_more"
+            android:contentDescription="@string/desc_menu" />
     </LinearLayout>
 
     <ProgressBar

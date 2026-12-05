@@ -37,5 +37,11 @@
             android:name=".ui.history.HistoryActivity"
             android:exported="false"
             android:parentActivityName=".ui.browser.BrowserActivity" />
+
+        <activity
+            android:name=".ui.about.AboutActivity"
+            android:exported="false"
+            android:label="@string/menu_about"
+            android:parentActivityName=".ui.browser.BrowserActivity" />
     </application>
 </manifest>

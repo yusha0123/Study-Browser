@@ -11,6 +11,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
@@ -23,6 +24,7 @@ import com.studybrowser.secure.browser.BrowserSessionManager
 import com.studybrowser.secure.browser.SecureNavigationDelegate
 import com.studybrowser.secure.security.NavigationPolicy
 import com.studybrowser.secure.security.SearchHelper
+import com.studybrowser.secure.ui.about.AboutActivity
 import com.studybrowser.secure.ui.history.HistoryActivity
 
 /**
@@ -43,7 +45,8 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     private lateinit var blockedReason: TextView
     private lateinit var errorDetail: TextView
     private lateinit var buttonBack: ImageButton
-    private lateinit var buttonForward: ImageButton
+    private lateinit var buttonMenu: ImageButton
+    private var canGoForwardState: Boolean = false
 
     private var pendingUrl: String? = null
     private var lastAttemptedUrl: String? = null
@@ -67,7 +70,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         blockedReason = findViewById(R.id.blockedReason)
         errorDetail = findViewById(R.id.errorDetail)
         buttonBack = findViewById(R.id.buttonBack)
-        buttonForward = findViewById(R.id.buttonForward)
+        buttonMenu = findViewById(R.id.buttonMenu)
 
         sessionManager = BrowserSessionManager(this, this)
         geckoView.setSession(sessionManager.ensureSession())
@@ -83,12 +86,8 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         }
 
         buttonBack.setOnClickListener { sessionManager.goBack() }
-        findViewById<ImageButton>(R.id.buttonForward).setOnClickListener { sessionManager.goForward() }
         findViewById<ImageButton>(R.id.buttonReload).setOnClickListener { sessionManager.reload() }
-        findViewById<ImageButton>(R.id.buttonHome).setOnClickListener { showHome() }
-        findViewById<ImageButton>(R.id.buttonHistory).setOnClickListener {
-            startActivity(Intent(this, HistoryActivity::class.java))
-        }
+        buttonMenu.setOnClickListener { showMenu() }
 
         findViewById<Button>(R.id.homeSearch).setOnClickListener { navigateFromHome(SearchHelper.HOME_URL) }
         findViewById<Button>(R.id.homeForms).setOnClickListener { navigateFromHome("https://forms.google.com/") }
@@ -177,13 +176,33 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         errorOverlay.visibility = View.GONE
     }
 
+    /** Overflow (⋮) menu: secondary navigation + About. */
+    private fun showMenu() {
+        val popup = PopupMenu(this, buttonMenu)
+        popup.menu.add(MENU_GROUP, MENU_FORWARD, 0, getString(R.string.menu_forward))
+            .isEnabled = canGoForwardState
+        popup.menu.add(MENU_GROUP, MENU_HOME, 1, getString(R.string.menu_home))
+        popup.menu.add(MENU_GROUP, MENU_HISTORY, 2, getString(R.string.menu_history))
+        popup.menu.add(MENU_GROUP, MENU_ABOUT, 3, getString(R.string.menu_about))
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                MENU_FORWARD -> sessionManager.goForward()
+                MENU_HOME -> showHome()
+                MENU_HISTORY -> startActivity(Intent(this, HistoryActivity::class.java))
+                MENU_ABOUT -> startActivity(Intent(this, AboutActivity::class.java))
+            }
+            true
+        }
+        popup.show()
+    }
+
     private fun updateNavigationButtons() {
         buttonBack.isEnabled = canGoBackState
         buttonBack.alpha = if (canGoBackState) 1.0f else 0.4f
     }
 
     private fun setSecureIndicator(secure: Boolean) {
-        secureIcon.setImageResource(if (secure) R.drawable.ic_lock else R.drawable.ic_warning)
+        secureIcon.setImageResource(if (secure) R.drawable.ic_lock_small else R.drawable.ic_warning_small)
         secureIcon.contentDescription = getString(
             if (secure) R.string.desc_secure else R.string.desc_not_secure,
         )
@@ -271,8 +290,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
 
     override fun onCanGoForwardChanged(canGoForward: Boolean) {
         runOnUiThread {
-            buttonForward.isEnabled = canGoForward
-            buttonForward.alpha = if (canGoForward) 1.0f else 0.4f
+            canGoForwardState = canGoForward
         }
     }
 
@@ -317,5 +335,10 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
 
     companion object {
         private const val REQUEST_MEET_PERMISSIONS: Int = 1001
+        private const val MENU_GROUP: Int = 0
+        private const val MENU_FORWARD: Int = 1
+        private const val MENU_HOME: Int = 2
+        private const val MENU_HISTORY: Int = 3
+        private const val MENU_ABOUT: Int = 4
     }
 }
