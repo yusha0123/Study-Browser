@@ -35,7 +35,6 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     private lateinit var geckoView: org.mozilla.geckoview.GeckoView
     private lateinit var addressBar: EditText
     private lateinit var progressBar: ProgressBar
-    private lateinit var pageTitle: TextView
     private lateinit var secureIcon: ImageView
     private lateinit var homeOverlay: ScrollView
     private lateinit var blockedOverlay: View
@@ -60,7 +59,6 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         geckoView = findViewById(R.id.geckoView)
         addressBar = findViewById(R.id.addressBar)
         progressBar = findViewById(R.id.progressBar)
-        pageTitle = findViewById(R.id.pageTitle)
         secureIcon = findViewById(R.id.secureIcon)
         homeOverlay = findViewById(R.id.homeOverlay)
         blockedOverlay = findViewById(R.id.blockedOverlay)
@@ -170,7 +168,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         hideAllOverlays()
         homeOverlay.visibility = View.VISIBLE
         setSecureIndicator(secure = false)
-        pageTitle.text = getString(R.string.app_name)
+        title = getString(R.string.app_name)
     }
 
     private fun hideAllOverlays() {
@@ -257,7 +255,10 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     override fun onTitleChanged(title: String?) {
         runOnUiThread {
             lastPageTitle = title
-            pageTitle.text = title ?: getString(R.string.app_name)
+            // No dedicated title strip in the layout (removed as clutter);
+            // the title still labels the app in the task switcher and is
+            // stored with each history entry.
+            this.title = title ?: getString(R.string.app_name)
         }
     }
 
