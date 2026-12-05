@@ -1,5 +1,13 @@
 # Manual release build & updates
 
+> **Release history**
+> - **v1.0.0 (`versionCode 1`) — 2026-12-05.** First release, signed with the
+>   `study-browser` key in `C:\secure\study-browser-release.jks`.
+>   Certificate fingerprints (verify these before every update release):
+>   - SHA-256: `29:4E:76:54:5C:20:E2:96:26:6D:48:A0:CC:10:6E:BE:FB:F5:5B:7E:D3:39:1A:4A:BF:80:E6:82:FE:80:D5:1`
+>   - SHA-1: `8F:0D:45:57:17:0D:66:05:6E:2F:84:FC:FE:E5:29:76`
+>   APK: `app/build/outputs/apk/release/app-release.apk` (~518 MB, universal ABIs).
+
 Debug builds come first (see `docs/SETUP.md`); this document covers the
 signed release path only after local testing passes.
 
