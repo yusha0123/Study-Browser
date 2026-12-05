@@ -4,7 +4,6 @@
     <string name="home_title">Study Browser</string>
     <string name="home_subtitle">Approved educational services only</string>
     <string name="home_services">Approved services</string>
-    <string name="home_search_desc">Search or enter an address</string>
     <string name="address_hint">Search Google or enter address</string>
     <string name="desc_back">Back</string>
     <string name="desc_forward">Forward</string>

@@ -113,8 +113,9 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
-        <!-- Home overlay: search entry + approved-service tiles (tiles are
-             inflated in BrowserActivity from a single list). -->
+        <!-- Home overlay: approved-service tiles (inflated in BrowserActivity
+             from a single list). Search/addresses go through the toolbar
+             omnibox above. -->
         <ScrollView
             android:id="@+id/homeOverlay"
             android:layout_width="match_parent"
@@ -158,40 +159,6 @@
                     android:textSize="14sp"
                     android:textColor="@color/study_text_secondary"
                     android:gravity="center" />
-
-                <!-- Search entry: focuses the omnibox. Navigation still goes
-                     through the address bar -> NavigationPolicy path. -->
-                <LinearLayout
-                    android:id="@+id/homeSearchPill"
-                    android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:layout_marginTop="28dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp"
-                    android:background="@drawable/tile_pill_ripple"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:contentDescription="@string/home_search_desc">
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:src="@drawable/ic_search_small"
-                        android:importantForAccessibility="no" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginStart="12dp"
-                        android:text="@string/address_hint"
-                        android:textSize="15sp"
-                        android:textColor="@color/study_hint"
-                        android:singleLine="true"
-                        android:ellipsize="end" />
-                </LinearLayout>
 
                 <TextView
                     android:layout_width="match_parent"

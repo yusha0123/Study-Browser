@@ -22,7 +22,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import com.studybrowser.secure.R
 import com.studybrowser.secure.browser.BrowserSessionManager
 import com.studybrowser.secure.browser.SecureNavigationDelegate
@@ -104,9 +103,6 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         findViewById<ImageButton>(R.id.buttonReload).setOnClickListener { sessionManager.reload() }
         buttonMenu.setOnClickListener { showMenu() }
 
-        // The home search entry only focuses the omnibox: typed input still
-        // flows through submitAddressBar() -> sessionManager.navigate().
-        findViewById<View>(R.id.homeSearchPill).setOnClickListener { focusAddressBar() }
         buildHomeTiles()
 
         findViewById<Button>(R.id.blockedBack).setOnClickListener {
@@ -203,12 +199,6 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
             }
             grid.addView(tile)
         }
-    }
-
-    private fun focusAddressBar() {
-        addressBar.requestFocus()
-        WindowCompat.getInsetsController(window, addressBar)
-            .show(WindowInsetsCompat.Type.ime())
     }
 
     private fun navigateFromHome(url: String) {
