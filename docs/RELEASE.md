@@ -6,7 +6,20 @@
 >   Certificate fingerprints (verify these before every update release):
 >   - SHA-256: `29:4E:76:54:5C:20:E2:96:26:6D:48:A0:CC:10:6E:BE:FB:F5:5B:7E:D3:39:1A:4A:BF:80:E6:82:FE:80:D5:1`
 >   - SHA-1: `8F:0D:45:57:17:0D:66:05:6E:2F:84:FC:FE:E5:29:76`
->   APK: `app/build/outputs/apk/release/app-release.apk` (~518 MB, universal ABIs).
+>   APKs (`app/build/outputs/apk/release/`, ABI splits — install the one
+>   matching the device, check with
+>   `adb shell getprop ro.product.cpu.abi`):
+>   - `app-arm64-v8a-release.apk` (~191 MB) — virtually all modern phones
+>   - `app-armeabi-v7a-release.apk` (~152 MB) — older 32-bit devices
+>   - `app-x86_64-release.apk` (~210 MB) — emulator / x86_64 devices
+>
+> **Why ~150–210 MB per APK?** The size is the Gecko engine itself, not the
+> app: `libxul.so` alone is ~148 MB per architecture, plus ANGLE/media/NSS
+> support libs (~25 MB) and engine data in `assets/` (~15 MB). Study
+> Browser's own code is ~5 MB (`classes.dex`). There is no smaller
+> standards-compliant way to ship a full independent engine — Firefox's APK
+> is the same order of magnitude (Play just hides it via per-device
+> delivery). Splits (one ABI per APK) are the manual-install equivalent.
 
 Debug builds come first (see `docs/SETUP.md`); this document covers the
 signed release path only after local testing passes.

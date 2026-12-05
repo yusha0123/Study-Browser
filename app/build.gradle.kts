@@ -48,6 +48,21 @@ android {
         }
     }
 
+    // GeckoView ships ~130-190 MB of native code PER ABI (libxul.so alone is
+    // ~148 MB). A universal APK bundles all three ABIs (~518 MB). Split APKs
+    // give one installable file per device architecture instead.
+    // Manual install: pick the APK matching the device
+    // (`adb shell getprop ro.product.cpu.abi` — virtually all modern phones
+    // are `arm64-v8a`). The emulator uses the `x86_64` APK.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
