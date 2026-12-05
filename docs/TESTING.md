@@ -1,5 +1,17 @@
 # Testing
 
+## Verified 2026-12-05 (this machine)
+
+- Unit suite: **91 tests, 0 failures** (`:app:testDebugUnitTest`).
+- Emulator `Medium_Phone_API_37.0` (API 37, Play Store): debug APK installed
+  and exercised — Google Search home button, address-bar navigation, live
+  search results, blocked page for `instagram.com` (KEYWORD) and
+  `youtube.com` (DENYLIST_DOMAIN), on-device subresource block logged
+  (`ep2.adtrafficquality.google`, DEFAULT_DENY), history record + clear.
+- Release path: `:app:assembleRelease` succeeds unsigned (R8 + resource
+  shrinking on); signed-APK procedure in `docs/RELEASE.md` is documented
+  but the key itself is (correctly) not created here.
+
 ## Automated security tests (run on every change)
 
 ```powershell

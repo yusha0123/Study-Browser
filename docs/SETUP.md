@@ -4,10 +4,21 @@
 
 | Tool | Required version / notes |
 |---|---|
-| Android Studio | Recent stable (the project was created with API 35 + AGP 8.6.1; any Studio that supports AGP 8.6+ works) |
+| Android Studio | Recent stable that supports AGP 9.1+ (the project uses AGP 9.1.1 + API 37) |
 | JDK for Gradle | **17–21**. The machine's default `java` may be newer (e.g. 26) — Gradle/AGP will fail on it. Use the Adoptium JDK 21 at `C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot` |
-| Android SDK | API 36 platform + build-tools (GeckoView 161's media3 dependency requires compiling against API 36+) |
+| Android SDK | API 37 platform + build-tools (GeckoView 161's transitive androidx libraries require compiling against API 37; AGP 9.1+) |
 | Emulator image | Any API 35+ x86_64 image **with Google Play Store** (needed for Google sign-in testing). The existing `Medium_Phone_API_37.0` AVD is suitable |
+| Gradle | **9.3.1**, via the checked-in wrapper (`gradlew.bat`) — no manual install needed |
+| Kotlin | **No separate plugin**: AGP 9 provides built-in Kotlin. The root build pins KGP `2.4.21` via a `buildscript` classpath so the compiler matches the `kotlin-stdlib` pulled in transitively by AndroidX/GeckoView |
+
+### SDK platform note (this machine)
+
+The SDK here contains the API-37 platform under the directory name
+`android-37.0` (final API 37, `IsBaseSdk=true`). AGP resolves
+`compileSdk = 37` to a directory literally named `android-37`, so a copy
+was made: `platforms/android-37` (identical contents). On a fresh machine,
+prefer installing the plain **"Android API 37"** platform from the SDK
+Manager instead of copying.
 
 ## 2. SDK location
 

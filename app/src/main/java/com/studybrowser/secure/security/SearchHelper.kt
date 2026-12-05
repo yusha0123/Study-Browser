@@ -62,8 +62,6 @@ object SearchHelper {
     private fun urlEncode(value: String): String =
         URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
 
-    companion object {
-        /** Start page: Google Search over HTTPS (allowlisted). */
-        const val HOME_URL: String = "https://www.google.com/"
-    }
+    /** Start page: Google Search over HTTPS (allowlisted). */
+    const val HOME_URL: String = "https://www.google.com/"
 }

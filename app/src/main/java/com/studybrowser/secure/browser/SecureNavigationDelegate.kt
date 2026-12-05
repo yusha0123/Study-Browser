@@ -48,7 +48,7 @@ class SecureNavigationDelegate(
         session: GeckoSession,
         request: GeckoSession.NavigationDelegate.LoadRequest,
     ): GeckoResult<AllowOrDeny>? {
-        val url: String = request.uri ?: return deny("Empty navigation target.")
+        val url: String = request.uri
         val decision: NavigationPolicy.Decision = if (request.isRedirect) {
             NavigationPolicy.decideRedirect(request.triggerUri ?: url, url)
         } else {
@@ -75,7 +75,7 @@ class SecureNavigationDelegate(
         session: GeckoSession,
         request: GeckoSession.NavigationDelegate.LoadRequest,
     ): GeckoResult<AllowOrDeny>? {
-        val url: String = request.uri ?: return GeckoResult.fromValue(AllowOrDeny.DENY)
+        val url: String = request.uri
         val decision: NavigationPolicy.Decision = NavigationPolicy.decide(url)
         if (!decision.allowed) {
             Log.i(
@@ -142,11 +142,7 @@ class SecureNavigationDelegate(
     }
 
     override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
-        val url: String = try {
-            response.uri ?: "unknown"
-        } catch (e: Exception) {
-            "unknown"
-        }
+        val url: String = response.uri
         Log.i(NavigationPolicy.LOG_TAG, "Download blocked (downloads disabled): $url")
         callbacks.onDownloadBlocked(url)
     }

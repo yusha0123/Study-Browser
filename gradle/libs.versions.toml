@@ -2,8 +2,11 @@
 # GeckoView stable. Listed at https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/
 # Update deliberately: every bump must be re-tested against the allowlist (Phase 7).
 geckoview = "161.0.20261130185826"
-agp = "8.6.1"
-kotlin = "2.0.21"
+# AGP 9.1+: required by GeckoView 161's transitive androidx.core:core:1.19.1
+# (AAR metadata enforces both the AGP floor and compileSdk 37).
+agp = "9.1.1"
+# Kotlin: AGP 9 provides built-in Kotlin (default KGP 2.2.10) — no separate
+# kotlin-android plugin is applied. See "Built-in Kotlin" in docs/SETUP.md.
 coreKtx = "1.16.0"
 appcompat = "1.7.1"
 material = "1.13.0"
@@ -20,4 +23,3 @@ junit = { module = "junit:junit", version.ref = "junit" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }

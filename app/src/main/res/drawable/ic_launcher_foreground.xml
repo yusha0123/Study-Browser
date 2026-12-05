@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Graduation-cap mark for Study Browser. Independent artwork: no Firefox
-     or Mozilla branding is used anywhere in the application UI. -->
+     or Mozilla branding is used anywhere in the application UI.
+     VectorDrawable supports only <path> shapes (no <circle>). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -18,9 +19,7 @@
     <path
         android:fillColor="#FFFFFF"
         android:pathData="M84,46v16h-3V46z" />
-    <circle
+    <path
         android:fillColor="#FFFFFF"
-        android:cx="82.5"
-        android:cy="64"
-        android:r="3" />
+        android:pathData="M82.5,61m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
 </vector>

@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
 }
 
 // ---------------------------------------------------------------------------
@@ -24,12 +23,12 @@ if (keystorePropsFile.exists()) {
 
 android {
     namespace = "com.studybrowser.secure"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.studybrowser.secure"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -77,9 +76,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    // Note (AGP 9 built-in Kotlin): no kotlinOptions block. The Kotlin
+    // jvmTarget defaults to compileOptions.targetCompatibility (17).
 
     buildFeatures {
         viewBinding = false

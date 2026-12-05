@@ -134,6 +134,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         super.onDestroy()
     }
 
+    @Suppress("DEPRECATION")
     @Deprecated("Use OnBackPressedDispatcher in new code; kept lean deliberately")
     override fun onBackPressed() {
         when {
@@ -211,6 +212,12 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     // -- SecureNavigationDelegate.Callbacks ---------------------------------
 
     override fun onPageStarted(url: String) {
+        // GeckoView opens every new session on about:blank. That internal
+        // page must never replace the home screen or fill the address bar.
+        if (url.equals("about:blank", ignoreCase = true)) {
+            runOnUiThread { showHome() }
+            return
+        }
         runOnUiThread {
             pendingUrl = url
             lastPageTitle = null
@@ -225,12 +232,12 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     override fun onPageStopped(success: Boolean) {
         runOnUiThread {
             progressBar.visibility = View.GONE
+            val url: String = pendingUrl ?: return@runOnUiThread
+            if (url.equals("about:blank", ignoreCase = true)) return@runOnUiThread
             if (success) {
                 hasLoadedPage = true
-                pendingUrl?.let { url ->
-                    if (NavigationPolicy.decide(url).allowed) {
-                        sessionManager.history.record(url, lastPageTitle)
-                    }
+                if (NavigationPolicy.decide(url).allowed) {
+                    sessionManager.history.record(url, lastPageTitle)
                 }
             }
         }
