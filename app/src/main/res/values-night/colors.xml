@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="study_primary">#8AB4FF</color>
+    <color name="study_on_primary">#0B1F4D</color>
+    <color name="study_primary_container">#1F3A78</color>
+    <color name="study_on_primary_container">#D6E3FF</color>
+    <color name="study_bg">#0F1420</color>
+    <color name="study_card">#171C2A</color>
+    <color name="study_pill">#232A3B</color>
+    <color name="study_outline">#2A3144</color>
+    <color name="study_text">#E6E9F2</color>
+    <color name="study_text_secondary">#A3ABBD</color>
+    <color name="study_hint">#8A93A6</color>
+    <color name="study_icon">#C9CFDD</color>
+    <color name="study_blocked">#F87171</color>
+    <color name="study_blocked_bg">#2A1517</color>
+    <color name="secure_green">#4ADE80</color>
+</resources>

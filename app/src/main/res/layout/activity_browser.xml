@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
@@ -14,10 +15,9 @@
         android:gravity="center_vertical"
         android:paddingStart="4dp"
         android:paddingEnd="4dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
-        android:elevation="4dp"
-        android:background="@color/study_blue_dark">
+        android:paddingTop="6dp"
+        android:paddingBottom="7dp"
+        android:background="@drawable/toolbar_background">
 
         <ImageButton
             android:id="@+id/buttonBack"
@@ -25,29 +25,28 @@
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_arrow_back"
+            app:tint="@color/study_icon"
             android:contentDescription="@string/desc_back" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_marginStart="4dp"
-            android:layout_marginEnd="4dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:minHeight="48dp"
+            android:minHeight="44dp"
             android:paddingStart="14dp"
-            android:paddingEnd="6dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp"
-            android:background="@drawable/address_pill"
-            android:elevation="2dp">
+            android:paddingEnd="12dp"
+            android:background="@drawable/address_pill">
 
             <ImageView
                 android:id="@+id/secureIcon"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
                 android:src="@drawable/ic_warning_small"
+                android:importantForAccessibility="yes"
                 android:contentDescription="@string/desc_not_secure" />
 
             <EditText
@@ -56,15 +55,16 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_marginStart="10dp"
+                android:minHeight="44dp"
                 android:background="@android:color/transparent"
                 android:hint="@string/address_hint"
                 android:inputType="textUri"
                 android:imeOptions="actionGo"
                 android:singleLine="true"
                 android:selectAllOnFocus="true"
-                android:textSize="16sp"
+                android:textSize="15sp"
                 android:textColor="@color/study_text"
-                android:textColorHint="#9AA0A6" />
+                android:textColorHint="@color/study_hint" />
         </LinearLayout>
 
         <ImageButton
@@ -73,6 +73,7 @@
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_refresh"
+            app:tint="@color/study_icon"
             android:contentDescription="@string/desc_reload" />
 
         <ImageButton
@@ -81,16 +82,21 @@
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_more"
+            app:tint="@color/study_icon"
             android:contentDescription="@string/desc_menu" />
     </LinearLayout>
 
+    <!-- Thin progress line that overlaps the toolbar hairline. -->
     <ProgressBar
         android:id="@+id/progressBar"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="4dp"
+        android:layout_height="3dp"
+        android:layout_marginTop="-3dp"
         android:max="100"
         android:progress="0"
+        android:progressTint="@color/study_primary"
+        android:progressBackgroundTint="@android:color/transparent"
         android:visibility="gone" />
 
     <FrameLayout
@@ -103,28 +109,42 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
-        <!-- Home overlay: approved-service launcher -->
+        <!-- Home overlay: search entry + approved-service tiles (tiles are
+             inflated in BrowserActivity from a single list). -->
         <ScrollView
             android:id="@+id/homeOverlay"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:background="@color/study_bg"
+            android:fillViewport="true"
             android:visibility="gone">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="24dp">
+                android:paddingStart="20dp"
+                android:paddingEnd="20dp"
+                android:paddingTop="40dp"
+                android:paddingBottom="24dp">
+
+                <ImageView
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
+                    android:layout_gravity="center_horizontal"
+                    android:src="@drawable/ic_launcher_foreground"
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
                     android:text="@string/home_title"
-                    android:textSize="28sp"
+                    android:textSize="26sp"
                     android:textStyle="bold"
-                    android:textColor="@color/study_blue_dark"
-                    android:gravity="center" />
+                    android:textColor="@color/study_text"
+                    android:gravity="center"
+                    android:accessibilityHeading="true" />
 
                 <TextView
                     android:layout_width="match_parent"
@@ -135,46 +155,61 @@
                     android:textColor="@color/study_text_secondary"
                     android:gravity="center" />
 
-                <Button
-                    android:id="@+id/homeSearch"
+                <!-- Search entry: focuses the omnibox. Navigation still goes
+                     through the address bar -> NavigationPolicy path. -->
+                <LinearLayout
+                    android:id="@+id/homeSearchPill"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="28dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp"
+                    android:background="@drawable/tile_pill_ripple"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:contentDescription="@string/home_search_desc">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:src="@drawable/ic_search_small"
+                        android:importantForAccessibility="no" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="12dp"
+                        android:text="@string/address_hint"
+                        android:textSize="15sp"
+                        android:textColor="@color/study_hint"
+                        android:singleLine="true"
+                        android:ellipsize="end" />
+                </LinearLayout>
+
+                <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
-                    android:text="@string/service_search" />
-                <Button
-                    android:id="@+id/homeForms"
+                    android:layout_marginTop="28dp"
+                    android:layout_marginBottom="8dp"
+                    android:text="@string/home_services"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.04"
+                    android:textColor="@color/study_text_secondary"
+                    android:accessibilityHeading="true" />
+
+                <GridLayout
+                    android:id="@+id/homeTiles"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/service_forms" />
-                <Button
-                    android:id="@+id/homeClassroom"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/service_classroom" />
-                <Button
-                    android:id="@+id/homeDrive"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/service_drive" />
-                <Button
-                    android:id="@+id/homeDocs"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/service_docs" />
-                <Button
-                    android:id="@+id/homeMeet"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/service_meet" />
+                    android:columnCount="2" />
             </LinearLayout>
         </ScrollView>
 
-        <!-- Blocked-site overlay -->
+        <!-- Blocked-site overlay: friendly, non-technical. -->
         <LinearLayout
             android:id="@+id/blockedOverlay"
             android:layout_width="match_parent"
@@ -182,72 +217,69 @@
             android:orientation="vertical"
             android:gravity="center"
             android:padding="32dp"
-            android:background="@color/study_blocked_bg"
+            android:background="@color/study_bg"
             android:visibility="gone">
 
+            <ImageView
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:padding="18dp"
+                android:src="@drawable/ic_state_blocked"
+                android:background="@drawable/icon_circle_blocked"
+                android:importantForAccessibility="no" />
+
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
                 android:text="@string/blocked_title"
                 android:textSize="22sp"
                 android:textStyle="bold"
-                android:textColor="@color/study_blocked" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/blocked_message"
-                android:textSize="14sp"
                 android:textColor="@color/study_text"
-                android:gravity="center" />
+                android:gravity="center"
+                android:accessibilityHeading="true" />
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/blocked_url"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="@color/study_text_secondary" />
-
-            <TextView
-                android:id="@+id/blockedUrl"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textSize="12sp"
+                android:layout_marginTop="8dp"
+                android:text="@string/blocked_message"
+                android:textSize="15sp"
+                android:lineSpacingMultiplier="1.15"
                 android:textColor="@color/study_text_secondary"
                 android:gravity="center" />
 
             <TextView
+                android:id="@+id/blockedUrl"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/blocked_reason"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="@color/study_text_secondary" />
+                android:layout_marginTop="16dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:background="@drawable/search_pill"
+                android:textSize="13sp"
+                android:textColor="@color/study_text_secondary"
+                android:singleLine="true"
+                android:ellipsize="middle"
+                android:maxWidth="300dp" />
 
-            <TextView
-                android:id="@+id/blockedReason"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textSize="12sp"
-                android:textColor="@color/study_blocked"
-                android:gravity="center" />
-
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/blockedBack"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="28dp"
+                android:minHeight="48dp"
                 android:text="@string/blocked_go_back" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/blockedHome"
+                style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="4dp"
+                android:minHeight="48dp"
                 android:text="@string/blocked_go_home" />
         </LinearLayout>
 
@@ -262,36 +294,51 @@
             android:background="@color/study_bg"
             android:visibility="gone">
 
+            <ImageView
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:padding="18dp"
+                android:src="@drawable/ic_state_offline"
+                android:background="@drawable/icon_circle"
+                android:importantForAccessibility="no" />
+
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
                 android:text="@string/error_title"
                 android:textSize="22sp"
                 android:textStyle="bold"
-                android:textColor="@color/study_text" />
+                android:textColor="@color/study_text"
+                android:gravity="center"
+                android:accessibilityHeading="true" />
 
             <TextView
                 android:id="@+id/errorDetail"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="8dp"
                 android:text="@string/error_message"
-                android:textSize="14sp"
+                android:textSize="15sp"
+                android:lineSpacingMultiplier="1.15"
                 android:textColor="@color/study_text_secondary"
                 android:gravity="center" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/errorRetry"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="28dp"
+                android:minHeight="48dp"
                 android:text="@string/error_retry" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/errorHome"
+                style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="4dp"
+                android:minHeight="48dp"
                 android:text="@string/error_home" />
         </LinearLayout>
     </FrameLayout>

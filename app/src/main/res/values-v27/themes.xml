@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- API 27+: dark nav-bar icons on the light surface (and vice versa). -->
+    <style name="Theme.StudyBrowser" parent="Base.Theme.StudyBrowser">
+        <item name="android:windowLightNavigationBar">@bool/study_light_bars</item>
+    </style>
+</resources>

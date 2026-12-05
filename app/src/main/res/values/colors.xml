@@ -1,11 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Brand (launcher icon / splash; theme-independent). -->
     <color name="study_blue">#1A56DB</color>
     <color name="study_blue_dark">#1E3A8A</color>
+
+    <!-- Semantic UI tokens. Every one has a values-night counterpart. -->
+    <color name="study_primary">#1A56DB</color>
+    <color name="study_on_primary">#FFFFFF</color>
+    <color name="study_primary_container">#E0E9FF</color>
+    <color name="study_on_primary_container">#1E3A8A</color>
     <color name="study_bg">#F4F6FB</color>
     <color name="study_card">#FFFFFF</color>
+    <color name="study_pill">#EDF0F7</color>
+    <color name="study_outline">#E1E5EE</color>
     <color name="study_text">#111827</color>
-    <color name="study_text_secondary">#6B7280</color>
+    <color name="study_text_secondary">#5B6472</color>
+    <color name="study_hint">#6B7280</color>
+    <color name="study_icon">#374151</color>
     <color name="study_blocked">#B91C1C</color>
     <color name="study_blocked_bg">#FEF2F2</color>
     <color name="secure_green">#15803D</color>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material3-style search field: soft tonal fill, fully rounded, no border. -->
+<!-- Omnibox: soft tonal field on the surface toolbar, fully rounded. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="#EDF0F7" />
+    <solid android:color="@color/study_pill" />
     <corners android:radius="28dp" />
 </shape>

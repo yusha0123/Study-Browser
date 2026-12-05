@@ -9,6 +9,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.GridLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.PopupMenu
@@ -16,9 +17,12 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.studybrowser.secure.R
 import com.studybrowser.secure.browser.BrowserSessionManager
 import com.studybrowser.secure.browser.SecureNavigationDelegate
@@ -42,7 +46,6 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     private lateinit var blockedOverlay: View
     private lateinit var errorOverlay: View
     private lateinit var blockedUrl: TextView
-    private lateinit var blockedReason: TextView
     private lateinit var errorDetail: TextView
     private lateinit var buttonBack: ImageButton
     private lateinit var buttonMenu: ImageButton
@@ -67,7 +70,6 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         blockedOverlay = findViewById(R.id.blockedOverlay)
         errorOverlay = findViewById(R.id.errorOverlay)
         blockedUrl = findViewById(R.id.blockedUrl)
-        blockedReason = findViewById(R.id.blockedReason)
         errorDetail = findViewById(R.id.errorDetail)
         buttonBack = findViewById(R.id.buttonBack)
         buttonMenu = findViewById(R.id.buttonMenu)
@@ -89,15 +91,10 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         findViewById<ImageButton>(R.id.buttonReload).setOnClickListener { sessionManager.reload() }
         buttonMenu.setOnClickListener { showMenu() }
 
-        findViewById<Button>(R.id.homeSearch).setOnClickListener { navigateFromHome(SearchHelper.HOME_URL) }
-        findViewById<Button>(R.id.homeForms).setOnClickListener { navigateFromHome("https://forms.google.com/") }
-        findViewById<Button>(R.id.homeClassroom).setOnClickListener { navigateFromHome("https://classroom.google.com/") }
-        findViewById<Button>(R.id.homeDrive).setOnClickListener { navigateFromHome("https://drive.google.com/") }
-        findViewById<Button>(R.id.homeDocs).setOnClickListener { navigateFromHome("https://docs.google.com/") }
-        findViewById<Button>(R.id.homeMeet).setOnClickListener {
-            maybeRequestMeetPermissions()
-            navigateFromHome("https://meet.google.com/")
-        }
+        // The home search entry only focuses the omnibox: typed input still
+        // flows through submitAddressBar() -> sessionManager.navigate().
+        findViewById<View>(R.id.homeSearchPill).setOnClickListener { focusAddressBar() }
+        buildHomeTiles()
 
         findViewById<Button>(R.id.blockedBack).setOnClickListener {
             blockedOverlay.visibility = View.GONE
@@ -110,6 +107,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         }
         findViewById<Button>(R.id.errorHome).setOnClickListener { showHome() }
 
+        onBackPressedDispatcher.addCallback(this, backCallback)
         updateNavigationButtons()
         showHome()
     }
@@ -131,21 +129,27 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         super.onDestroy()
     }
 
-    @Suppress("DEPRECATION")
-    @Deprecated("Use OnBackPressedDispatcher in new code; kept lean deliberately")
-    override fun onBackPressed() {
-        when {
-            blockedOverlay.visibility == View.VISIBLE -> {
-                blockedOverlay.visibility = View.GONE
-                if (!hasLoadedPage) showHome()
+    /** Back: dismiss overlays, then page history, then home, then exit. */
+    private val backCallback = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+            when {
+                blockedOverlay.visibility == View.VISIBLE -> {
+                    blockedOverlay.visibility = View.GONE
+                    if (!hasLoadedPage) showHome()
+                }
+                errorOverlay.visibility == View.VISIBLE -> {
+                    errorOverlay.visibility = View.GONE
+                    if (!hasLoadedPage) showHome()
+                }
+                homeOverlay.visibility == View.VISIBLE -> {
+                    // Nothing left to dismiss: fall through to the default (exit).
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+                canGoBackState -> sessionManager.goBack()
+                else -> showHome()
             }
-            errorOverlay.visibility == View.VISIBLE -> {
-                errorOverlay.visibility = View.GONE
-                if (!hasLoadedPage) showHome()
-            }
-            homeOverlay.visibility == View.VISIBLE -> super.onBackPressed()
-            canGoBackState -> sessionManager.goBack()
-            else -> showHome()
         }
     }
 
@@ -155,6 +159,43 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         val input: String = addressBar.text.toString()
         lastAttemptedUrl = input
         sessionManager.navigate(input)
+    }
+
+    /** Approved-service tiles. Every tap still goes through navigate(). */
+    private fun buildHomeTiles() {
+        val grid: GridLayout = findViewById(R.id.homeTiles)
+        val gap: Int = (6 * resources.displayMetrics.density).toInt()
+        val tiles: List<Triple<Int, Int, String>> = listOf(
+            Triple(R.string.service_search, R.drawable.ic_service_search, SearchHelper.HOME_URL),
+            Triple(R.string.service_classroom, R.drawable.ic_service_classroom, "https://classroom.google.com/"),
+            Triple(R.string.service_docs, R.drawable.ic_service_docs, "https://docs.google.com/"),
+            Triple(R.string.service_drive, R.drawable.ic_service_drive, "https://drive.google.com/"),
+            Triple(R.string.service_forms, R.drawable.ic_service_forms, "https://forms.google.com/"),
+            Triple(R.string.service_meet, R.drawable.ic_service_meet, MEET_URL),
+        )
+        for ((label, icon, url) in tiles) {
+            val tile: View = layoutInflater.inflate(R.layout.item_service_tile, grid, false)
+            tile.findViewById<ImageView>(R.id.tileIcon).setImageResource(icon)
+            tile.findViewById<TextView>(R.id.tileLabel).setText(label)
+            tile.layoutParams = GridLayout.LayoutParams(
+                GridLayout.spec(GridLayout.UNDEFINED),
+                GridLayout.spec(GridLayout.UNDEFINED, 1f),
+            ).apply {
+                width = 0
+                setMargins(gap, gap, gap, gap)
+            }
+            tile.setOnClickListener {
+                if (url == MEET_URL) maybeRequestMeetPermissions()
+                navigateFromHome(url)
+            }
+            grid.addView(tile)
+        }
+    }
+
+    private fun focusAddressBar() {
+        addressBar.requestFocus()
+        WindowCompat.getInsetsController(window, addressBar)
+            .show(WindowInsetsCompat.Type.ime())
     }
 
     private fun navigateFromHome(url: String) {
@@ -211,6 +252,11 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         secureIcon.contentDescription = getString(
             if (secure) R.string.desc_secure else R.string.desc_not_secure,
         )
+    }
+
+    private fun displayHost(url: String): String {
+        val host: String? = runCatching { android.net.Uri.parse(url).host }.getOrNull()
+        return (if (host.isNullOrBlank()) url else host).take(100)
     }
 
     private fun hideKeyboard(view: View) {
@@ -307,8 +353,8 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         runOnUiThread {
             sessionManager.stop()
             hideAllOverlays()
-            blockedUrl.text = url.take(300)
-            blockedReason.text = reason.take(300)
+            // Friendly page: show only the host, never the internal reason.
+            blockedUrl.text = displayHost(url)
             blockedOverlay.visibility = View.VISIBLE
             setSecureIndicator(secure = false)
         }
@@ -318,7 +364,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         runOnUiThread {
             hideAllOverlays()
             errorDetail.text = if (url != null) {
-                "${getString(R.string.error_message)}\n\n$url".take(400)
+                "${getString(R.string.error_message)}\n\n${displayHost(url)}"
             } else {
                 getString(R.string.error_message)
             }
@@ -340,6 +386,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
 
     companion object {
         private const val REQUEST_MEET_PERMISSIONS: Int = 1001
+        private const val MEET_URL: String = "https://meet.google.com/"
         private const val MENU_GROUP: Int = 0
         private const val MENU_FORWARD: Int = 1
         private const val MENU_HOME: Int = 2

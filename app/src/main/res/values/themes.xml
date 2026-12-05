@@ -7,10 +7,23 @@
         <item name="android:statusBarColor">@color/study_blue_dark</item>
     </style>
 
-    <style name="Theme.StudyBrowser" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/study_blue</item>
-        <item name="colorOnPrimary">@android:color/white</item>
-        <item name="android:statusBarColor">@color/study_blue_dark</item>
+    <!-- Main theme. Colors come from semantic tokens so light/dark follow
+         the system setting automatically (values-night overrides). -->
+    <style name="Base.Theme.StudyBrowser" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/study_primary</item>
+        <item name="colorOnPrimary">@color/study_on_primary</item>
+        <item name="colorPrimaryContainer">@color/study_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/study_on_primary_container</item>
+        <item name="colorSurface">@color/study_card</item>
+        <item name="colorOnSurface">@color/study_text</item>
+        <item name="colorOnSurfaceVariant">@color/study_text_secondary</item>
+        <item name="colorOutline">@color/study_outline</item>
+        <item name="android:colorBackground">@color/study_bg</item>
         <item name="android:windowBackground">@color/study_bg</item>
+        <item name="android:statusBarColor">@color/study_card</item>
+        <item name="android:navigationBarColor">@color/study_card</item>
+        <item name="android:windowLightStatusBar">@bool/study_light_bars</item>
     </style>
+
+    <style name="Theme.StudyBrowser" parent="Base.Theme.StudyBrowser" />
 </resources>
