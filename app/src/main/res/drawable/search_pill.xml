@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Search pill: light field on the light screen (bordered, unlike the
-     toolbar omnibox which sits on dark blue). -->
+<!-- Material3-style search field: soft tonal fill, fully rounded, no border. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="@android:color/white" />
-    <stroke android:width="1dp" android:color="#D5DAE2" />
-    <corners android:radius="24dp" />
+    <solid android:color="#EDF0F7" />
+    <corners android:radius="28dp" />
 </shape>

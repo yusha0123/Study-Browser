@@ -166,7 +166,9 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         sessionManager.stop()
         hideAllOverlays()
         homeOverlay.visibility = View.VISIBLE
-        setSecureIndicator(secure = false)
+        // Home is a local launcher, not a web page: no security icon at all
+        // (a red warning here would falsely imply something is wrong).
+        secureIcon.visibility = View.GONE
         title = getString(R.string.app_name)
     }
 
@@ -202,6 +204,9 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     }
 
     private fun setSecureIndicator(secure: Boolean) {
+        // Only used for real page states (loading / blocked / error).
+        // The home launcher hides the icon entirely (see showHome()).
+        secureIcon.visibility = View.VISIBLE
         secureIcon.setImageResource(if (secure) R.drawable.ic_lock_small else R.drawable.ic_warning_small)
         secureIcon.contentDescription = getString(
             if (secure) R.string.desc_secure else R.string.desc_not_secure,

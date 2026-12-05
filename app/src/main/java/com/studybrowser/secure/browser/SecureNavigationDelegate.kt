@@ -122,7 +122,9 @@ class SecureNavigationDelegate(
         perms: List<GeckoSession.PermissionDelegate.ContentPermission>,
         hasUserGesture: Boolean,
     ) {
-        if (url != null) {
+        // about:blank is the engine's internal idle page (also shown behind
+        // the home launcher) — never let it drive the security indicator.
+        if (url != null && !url.equals("about:blank", ignoreCase = true)) {
             callbacks.onSecureStatusChanged(url.lowercase().startsWith("https://"))
         }
     }

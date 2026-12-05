@@ -12,7 +12,11 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:padding="4dp"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:elevation="4dp"
         android:background="@color/study_blue_dark">
 
         <ImageButton
@@ -27,15 +31,17 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_marginStart="2dp"
-            android:layout_marginEnd="2dp"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:paddingStart="12dp"
-            android:paddingEnd="4dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp"
-            android:background="@drawable/address_pill">
+            android:minHeight="48dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:background="@drawable/address_pill"
+            android:elevation="2dp">
 
             <ImageView
                 android:id="@+id/secureIcon"
@@ -49,13 +55,14 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="10dp"
                 android:background="@android:color/transparent"
                 android:hint="@string/address_hint"
                 android:inputType="textUri"
                 android:imeOptions="actionGo"
                 android:singleLine="true"
-                android:textSize="15sp"
+                android:selectAllOnFocus="true"
+                android:textSize="16sp"
                 android:textColor="@color/study_text"
                 android:textColorHint="#9AA0A6" />
         </LinearLayout>

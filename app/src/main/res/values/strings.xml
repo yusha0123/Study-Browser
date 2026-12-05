@@ -3,7 +3,7 @@
     <string name="app_name">Study Browser</string>
     <string name="home_title">Study Browser</string>
     <string name="home_subtitle">Approved educational services only</string>
-    <string name="address_hint">Search Google or enter a study site address</string>
+    <string name="address_hint">Search Google or enter address</string>
     <string name="desc_back">Back</string>
     <string name="desc_forward">Forward</string>
     <string name="desc_reload">Reload</string>
