@@ -2,66 +2,107 @@ package com.studybrowser.secure.ui.history
 
 import android.content.Intent
 import android.os.Bundle
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.ListView
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.View
+import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.studybrowser.secure.R
 import com.studybrowser.secure.browser.BrowserHistory
 import com.studybrowser.secure.ui.browser.BrowserActivity
 
 /**
- * Read-only list of approved pages visited in Study Browser.
- * Tapping an entry re-opens it through the normal policy-checked path
+ * History, grouped by date with search and per-row delete — the layout
+ * language of modern browsers (Chrome/Firefox): section headers, letter
+ * avatars, host + time subtitles, swipe-free explicit delete.
+ *
+ * Tapping an entry re-opens it through the normal policy-checked navigation
  * (history can never smuggle an unapproved URL: entries are re-validated
  * on navigation).
  */
 class HistoryActivity : AppCompatActivity() {
 
     private lateinit var history: BrowserHistory
-    private lateinit var adapter: ArrayAdapter<String>
-    private var urls: List<String> = emptyList()
+    private lateinit var adapter: HistoryAdapter
+    private lateinit var emptyView: View
+    private lateinit var search: EditText
+    private var query: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_history)
 
         history = BrowserHistory(this)
-        val listView: ListView = findViewById(R.id.historyList)
+        emptyView = findViewById(R.id.historyEmpty)
+        search = findViewById(R.id.historySearch)
+
+        adapter = HistoryAdapter(
+            onOpen = { url ->
+                startActivity(
+                    Intent(this, BrowserActivity::class.java).apply {
+                        putExtra(EXTRA_URL, url)
+                    },
+                )
+            },
+            onDelete = { url ->
+                history.delete(url)
+                refresh()
+            },
+        )
+        findViewById<RecyclerView>(R.id.historyList).apply {
+            layoutManager = LinearLayoutManager(this@HistoryActivity)
+            adapter = this@HistoryActivity.adapter
+        }
+
+        findViewById<View>(R.id.historyBack).setOnClickListener { finish() }
+
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                query = s?.toString()?.trim().orEmpty()
+                refresh()
+            }
+        })
+
+        findViewById<View>(R.id.historyClear).setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.history_clear_title)
+                .setMessage(R.string.history_clear_message)
+                .setPositiveButton(R.string.history_clear_yes) { _, _ ->
+                    history.clear()
+                    refresh()
+                    Toast.makeText(this, R.string.history_cleared, Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
 
         refresh()
+    }
 
-        listView.setOnItemClickListener { _, _, position, _ ->
-            val url: String = urls[position]
-            val intent = Intent(this, BrowserActivity::class.java).apply {
-                putExtra(EXTRA_URL, url)
-            }
-            startActivity(intent)
-        }
-
-        findViewById<Button>(R.id.historyClear).setOnClickListener {
-            history.clear()
-            refresh()
-            Toast.makeText(this, R.string.history_cleared, Toast.LENGTH_SHORT).show()
-        }
+    override fun onResume() {
+        super.onResume()
+        refresh()
     }
 
     private fun refresh() {
         val entries: List<BrowserHistory.Entry> = history.entries()
-        urls = entries.map { it.url }
-        val labels: List<String> = entries.map { "${it.title}\n${it.url}" }
-        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
-        findViewById<ListView>(R.id.historyList).adapter = adapter
-        findViewById<ListView>(R.id.historyList).emptyView = null
-        if (entries.isEmpty()) {
-            adapter = ArrayAdapter(
-                this,
-                android.R.layout.simple_list_item_1,
-                listOf(getString(R.string.history_empty)),
-            )
-            findViewById<ListView>(R.id.historyList).adapter = adapter
+        val filtered: List<BrowserHistory.Entry> = if (query.isEmpty()) {
+            entries
+        } else {
+            val q: String = query.lowercase()
+            entries.filter {
+                it.title.lowercase().contains(q) || it.url.lowercase().contains(q)
+            }
         }
+        val rows: List<HistoryGrouping.Row> = HistoryGrouping.group(filtered)
+        adapter.submit(rows)
+        emptyView.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
     }
 
     companion object {

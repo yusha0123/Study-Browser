@@ -154,10 +154,12 @@ class SecureNavigationDelegate(
     // -- ProgressDelegate ----------------------------------------------------
 
     override fun onPageStart(session: GeckoSession, url: String) {
+        Log.i(NavigationPolicy.LOG_TAG, "onPageStart url=$url")
         callbacks.onPageStarted(url)
     }
 
     override fun onPageStop(session: GeckoSession, success: Boolean) {
+        Log.i(NavigationPolicy.LOG_TAG, "onPageStop success=$success")
         callbacks.onProgressChanged(100)
         callbacks.onPageStopped(success)
     }
