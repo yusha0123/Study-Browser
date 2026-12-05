@@ -1,0 +1,179 @@
+package com.studybrowser.secure.browser
+
+import android.util.Log
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.WebResponse
+import com.studybrowser.secure.security.NavigationPolicy
+
+/**
+ * All GeckoView navigation callbacks funnel through the centralized
+ * [NavigationPolicy]. There is no path from web content to the network that
+ * bypasses this delegate:
+ *
+ * - [onLoadRequest]: every top-level navigation AND every redirect hop
+ *   (redirects re-enter here with `isRedirect == true` and are additionally
+ *   checked for smuggled nested URLs).
+ * - [onSubframeLoadRequest]: iframes and other sub-resources. Blocked
+ *   silently (the top frame keeps working) but logged for audit.
+ * - [onNewSession]: pop-ups / `target="_blank"` / `window.open`. New
+ *   sessions are never created (blocks tab escapes); allowed URLs are
+ *   re-loaded in the current session *after* the callback returns.
+ * - [onLoadError]: network failures surface the in-app error screen.
+ * - [onExternalResponse]: downloads. Study Browser performs no downloads;
+ *   the response is dropped and the user is told why.
+ */
+class SecureNavigationDelegate(
+    private val callbacks: Callbacks,
+) : GeckoSession.NavigationDelegate, GeckoSession.ContentDelegate, GeckoSession.ProgressDelegate {
+
+    interface Callbacks {
+        fun onPageStarted(url: String)
+        fun onPageStopped(success: Boolean)
+        fun onProgressChanged(progress: Int)
+        fun onTitleChanged(title: String?)
+        fun onCanGoBackChanged(canGoBack: Boolean)
+        fun onCanGoForwardChanged(canGoForward: Boolean)
+        fun onSecureStatusChanged(secure: Boolean)
+        fun onBlockedTopLevel(url: String, reason: String)
+        fun onNetworkError(url: String?, description: String)
+        fun onDownloadBlocked(url: String)
+        fun loadInCurrentSession(url: String)
+    }
+
+    // -- NavigationDelegate -------------------------------------------------
+
+    override fun onLoadRequest(
+        session: GeckoSession,
+        request: GeckoSession.NavigationDelegate.LoadRequest,
+    ): GeckoResult<AllowOrDeny>? {
+        val url: String = request.uri ?: return deny("Empty navigation target.")
+        val decision: NavigationPolicy.Decision = if (request.isRedirect) {
+            NavigationPolicy.decideRedirect(request.triggerUri ?: url, url)
+        } else {
+            NavigationPolicy.decide(url)
+        }
+        Log.i(
+            NavigationPolicy.LOG_TAG,
+            "onLoadRequest redirect=${request.isRedirect} target=${request.target} " +
+                "decision=${decision.category} url=$url reason=${decision.reason}",
+        )
+        return if (decision.allowed) {
+            null // ALLOW: returning null lets Gecko continue the load.
+        } else {
+            if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT ||
+                request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NONE
+            ) {
+                callbacks.onBlockedTopLevel(url, decision.reason)
+            }
+            GeckoResult.fromValue(AllowOrDeny.DENY)
+        }
+    }
+
+    override fun onSubframeLoadRequest(
+        session: GeckoSession,
+        request: GeckoSession.NavigationDelegate.LoadRequest,
+    ): GeckoResult<AllowOrDeny>? {
+        val url: String = request.uri ?: return GeckoResult.fromValue(AllowOrDeny.DENY)
+        val decision: NavigationPolicy.Decision = NavigationPolicy.decide(url)
+        if (!decision.allowed) {
+            Log.i(
+                NavigationPolicy.LOG_TAG,
+                "Subresource blocked: $url (${decision.category}: ${decision.reason})",
+            )
+            return GeckoResult.fromValue(AllowOrDeny.DENY)
+        }
+        return null
+    }
+
+    override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+        val target: String = uri
+        val decision: NavigationPolicy.Decision = NavigationPolicy.decide(target)
+        Log.i(
+            NavigationPolicy.LOG_TAG,
+            "onNewSession decision=${decision.category} url=$target",
+        )
+        if (!decision.allowed) {
+            callbacks.onBlockedTopLevel(target, decision.reason)
+            return null // Refuse the new window; window.open() sees null.
+        }
+        // Allowed pop-ups open in the CURRENT session (no tabs in this browser).
+        // Must not call load() synchronously here — defer past the callback.
+        callbacks.loadInCurrentSession(target)
+        return null
+    }
+
+    override fun onLoadError(
+        session: GeckoSession,
+        uri: String?,
+        error: org.mozilla.geckoview.WebRequestError,
+    ): GeckoResult<String>? {
+        Log.i(NavigationPolicy.LOG_TAG, "onLoadError uri=$uri error=$error")
+        callbacks.onNetworkError(uri, error.toString())
+        // Returning null halts the load entirely (documented contract);
+        // the activity shows its own error UI.
+        return null
+    }
+
+    override fun onLocationChange(
+        session: GeckoSession,
+        url: String?,
+        perms: List<GeckoSession.PermissionDelegate.ContentPermission>,
+        hasUserGesture: Boolean,
+    ) {
+        if (url != null) {
+            callbacks.onSecureStatusChanged(url.lowercase().startsWith("https://"))
+        }
+    }
+
+    override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
+        callbacks.onCanGoBackChanged(canGoBack)
+    }
+
+    override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
+        callbacks.onCanGoForwardChanged(canGoForward)
+    }
+
+    // -- ContentDelegate -----------------------------------------------------
+
+    override fun onTitleChange(session: GeckoSession, title: String?) {
+        callbacks.onTitleChanged(title)
+    }
+
+    override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+        val url: String = try {
+            response.uri ?: "unknown"
+        } catch (e: Exception) {
+            "unknown"
+        }
+        Log.i(NavigationPolicy.LOG_TAG, "Download blocked (downloads disabled): $url")
+        callbacks.onDownloadBlocked(url)
+    }
+
+    override fun onCrash(session: GeckoSession) {
+        callbacks.onNetworkError(null, "The page renderer crashed. Reload to try again.")
+    }
+
+    // -- ProgressDelegate ----------------------------------------------------
+
+    override fun onPageStart(session: GeckoSession, url: String) {
+        callbacks.onPageStarted(url)
+    }
+
+    override fun onPageStop(session: GeckoSession, success: Boolean) {
+        callbacks.onProgressChanged(100)
+        callbacks.onPageStopped(success)
+    }
+
+    override fun onProgressChange(session: GeckoSession, progress: Int) {
+        callbacks.onProgressChanged(progress)
+    }
+
+    // -- helpers --------------------------------------------------------------
+
+    private fun deny(reason: String): GeckoResult<AllowOrDeny> {
+        Log.i(NavigationPolicy.LOG_TAG, "Denied navigation: $reason")
+        return GeckoResult.fromValue(AllowOrDeny.DENY)
+    }
+}

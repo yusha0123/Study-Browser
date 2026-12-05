@@ -1,0 +1,14 @@
+# Gradle / Android
+.gradle/
+build/
+**/build/
+local.properties
+keystore.properties
+*.jks
+*.keystore
+# Android Studio
+.idea/
+*.iml
+.DS_Store
+# Signing keys must NEVER be committed.
+study-browser-release.jks

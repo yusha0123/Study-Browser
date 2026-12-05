@@ -1,0 +1,5 @@
+# ---- Local SDK location (do NOT commit your real file) ----
+# Copy this file to `local.properties` and point it at your Android SDK.
+# Android Studio normally manages this for you; the Gradle build also honors
+# the ANDROID_HOME / ANDROID_SDK_ROOT environment variables.
+sdk.dir=C\:\\Users\\YOUR_NAME\\AppData\\Local\\Android\\Sdk
