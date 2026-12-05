@@ -8,12 +8,14 @@ import android.view.View
 import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.studybrowser.secure.R
 import com.studybrowser.secure.browser.BrowserHistory
 import com.studybrowser.secure.ui.browser.BrowserActivity
+import com.studybrowser.secure.ui.common.WindowInsetsHelper
 
 /**
  * History, grouped by date with search and per-row delete — the layout
@@ -34,7 +36,13 @@ class HistoryActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_history)
+
+        WindowInsetsHelper.applyToolbarAndContentInsets(
+            findViewById(R.id.historyToolbar),
+            findViewById(R.id.historyContent),
+        )
 
         history = BrowserHistory(this)
         emptyView = findViewById(R.id.historyEmpty)

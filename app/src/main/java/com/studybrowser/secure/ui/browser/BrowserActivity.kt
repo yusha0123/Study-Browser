@@ -29,6 +29,7 @@ import com.studybrowser.secure.browser.SecureNavigationDelegate
 import com.studybrowser.secure.security.NavigationPolicy
 import com.studybrowser.secure.security.SearchHelper
 import com.studybrowser.secure.ui.about.AboutActivity
+import com.studybrowser.secure.ui.common.WindowInsetsHelper
 import com.studybrowser.secure.ui.history.HistoryActivity
 
 /**
@@ -60,7 +61,19 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.Theme_StudyBrowser)
         super.onCreate(savedInstanceState)
+        // Edge-to-edge is enforced on Android 15+ (targetSdk 37); opt in
+        // explicitly so older versions behave identically. The toolbar/content
+        // padding for the transparent status/nav bars is applied below via
+        // WindowInsetsHelper (dynamic insets, never hardcoded).
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_browser)
+
+        // Keep the toolbar below the status bar and the web content above the
+        // navigation bar (gesture or three-button), including cutouts.
+        WindowInsetsHelper.applyToolbarAndContentInsets(
+            findViewById(R.id.toolbarContainer),
+            findViewById(R.id.contentContainer),
+        )
 
         geckoView = findViewById(R.id.geckoView)
         addressBar = findViewById(R.id.addressBar)

@@ -7,8 +7,11 @@
     android:background="@color/study_bg">
 
     <!-- Toolbar: back, omnibox pill (lock + address), reload, menu.
-         Forward / Home / History / About live in the overflow menu. -->
+         Forward / Home / History / About live in the overflow menu.
+         Top inset is applied dynamically (WindowInsetsHelper) so the toolbar
+         sits below the status bar on edge-to-edge devices. -->
     <LinearLayout
+        android:id="@+id/toolbarContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
@@ -100,6 +103,7 @@
         android:visibility="gone" />
 
     <FrameLayout
+        android:id="@+id/contentContainer"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">

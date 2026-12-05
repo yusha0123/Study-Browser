@@ -4,7 +4,9 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
 import com.studybrowser.secure.R
+import com.studybrowser.secure.ui.common.WindowInsetsHelper
 
 /**
  * About screen: application identity and developer credit.
@@ -13,7 +15,9 @@ class AboutActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_about)
+        WindowInsetsHelper.applyFullScreenInsets(findViewById(R.id.aboutRoot))
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
 
         val version: String = try {
