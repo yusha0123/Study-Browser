@@ -36,6 +36,8 @@ class SecureNavigationDelegate(
         fun onCanGoBackChanged(canGoBack: Boolean)
         fun onCanGoForwardChanged(canGoForward: Boolean)
         fun onSecureStatusChanged(secure: Boolean)
+        /** Committed top-level URL (redirects resolved). Never about:blank. */
+        fun onLocationCommitted(url: String)
         fun onBlockedTopLevel(url: String, reason: String)
         fun onNetworkError(url: String?, description: String)
         fun onDownloadBlocked(url: String)
@@ -123,9 +125,11 @@ class SecureNavigationDelegate(
         hasUserGesture: Boolean,
     ) {
         // about:blank is the engine's internal idle page (also shown behind
-        // the home launcher) — never let it drive the security indicator.
+        // the home launcher) — never let it drive the security indicator or
+        // the omnibox. It is not a committed navigation.
         if (url != null && !url.equals("about:blank", ignoreCase = true)) {
             callbacks.onSecureStatusChanged(url.lowercase().startsWith("https://"))
+            callbacks.onLocationCommitted(url)
         }
     }
 

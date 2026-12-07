@@ -34,6 +34,9 @@ import com.studybrowser.secure.ui.history.HistoryActivity
 /**
  * Single-screen minimal browser: toolbar, progress, title, secure indicator,
  * GeckoView, and three mutually-exclusive overlays (home / blocked / error).
+ *
+ * Toolbar holds Home + omnibox + overflow menu only. Back uses the system
+ * gesture/button; Forward/Reload/Desktop site live in the overflow menu.
  */
 class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks {
 
@@ -47,7 +50,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     private lateinit var errorOverlay: View
     private lateinit var blockedUrl: TextView
     private lateinit var errorDetail: TextView
-    private lateinit var buttonBack: ImageButton
+    private lateinit var buttonHome: ImageButton
     private lateinit var buttonMenu: ImageButton
     private var canGoForwardState: Boolean = false
 
@@ -56,6 +59,14 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     private var lastPageTitle: String? = null
     private var hasLoadedPage: Boolean = false
     private var canGoBackState: Boolean = false
+    /**
+     * Single source of truth for the displayed page: the last committed
+     * top-level URL from GeckoView's onLocationChange (redirects resolved).
+     * Null means no web page is displayed (home launcher). The omnibox,
+     * refresh and history all derive from this, never from a loading-start
+     * URL or raw typed input.
+     */
+    private var committedUrl: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.Theme_StudyBrowser)
@@ -83,10 +94,16 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         errorOverlay = findViewById(R.id.errorOverlay)
         blockedUrl = findViewById(R.id.blockedUrl)
         errorDetail = findViewById(R.id.errorDetail)
-        buttonBack = findViewById(R.id.buttonBack)
+        buttonHome = findViewById(R.id.buttonHome)
         buttonMenu = findViewById(R.id.buttonMenu)
 
         sessionManager = BrowserSessionManager(this, this)
+        // Rotation recreates the activity (and its session): carry the
+        // desktop choice over before the session is created so it applies
+        // from the first load.
+        if (savedInstanceState?.getBoolean(KEY_DESKTOP_MODE, false) == true) {
+            sessionManager.setDesktopMode(true)
+        }
         geckoView.setSession(sessionManager.ensureSession())
 
         addressBar.setOnEditorActionListener { view, actionId, _ ->
@@ -99,15 +116,14 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
             }
         }
 
-        buttonBack.setOnClickListener { sessionManager.goBack() }
-        findViewById<ImageButton>(R.id.buttonReload).setOnClickListener { sessionManager.reload() }
+        buttonHome.setOnClickListener { showHome() }
         buttonMenu.setOnClickListener { showMenu() }
 
         buildHomeTiles()
 
         findViewById<Button>(R.id.blockedBack).setOnClickListener {
             blockedOverlay.visibility = View.GONE
-            if (!hasLoadedPage) showHome()
+            if (!hasLoadedPage) showHome() else syncAddressBarToState()
         }
         findViewById<Button>(R.id.blockedHome).setOnClickListener { showHome() }
         findViewById<Button>(R.id.errorRetry).setOnClickListener {
@@ -117,7 +133,6 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         findViewById<Button>(R.id.errorHome).setOnClickListener { showHome() }
 
         onBackPressedDispatcher.addCallback(this, backCallback)
-        updateNavigationButtons()
         showHome()
     }
 
@@ -138,17 +153,22 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         super.onDestroy()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_DESKTOP_MODE, sessionManager.isDesktopMode())
+    }
+
     /** Back: dismiss overlays, then page history, then home, then exit. */
     private val backCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
             when {
                 blockedOverlay.visibility == View.VISIBLE -> {
                     blockedOverlay.visibility = View.GONE
-                    if (!hasLoadedPage) showHome()
+                    if (!hasLoadedPage) showHome() else syncAddressBarToState()
                 }
                 errorOverlay.visibility == View.VISIBLE -> {
                     errorOverlay.visibility = View.GONE
-                    if (!hasLoadedPage) showHome()
+                    if (!hasLoadedPage) showHome() else syncAddressBarToState()
                 }
                 homeOverlay.visibility == View.VISIBLE -> {
                     // Nothing left to dismiss: fall through to the default (exit).
@@ -214,6 +234,14 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         // (a red warning here would falsely imply something is wrong).
         secureIcon.visibility = View.GONE
         title = getString(R.string.app_name)
+        // Home has no URL: drop all navigation state so the omnibox shows
+        // the placeholder and refresh can never resurrect a stale page.
+        committedUrl = null
+        pendingUrl = null
+        lastAttemptedUrl = null
+        progressBar.visibility = View.GONE
+        if (addressBar.text.isNotEmpty()) addressBar.setText("")
+        releaseAddressBarFocus()
     }
 
     private fun hideAllOverlays() {
@@ -222,18 +250,41 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         errorOverlay.visibility = View.GONE
     }
 
-    /** Overflow (⋮) menu: secondary navigation + About. */
+    /** Overflow (⋮) menu: Forward/Reload/Desktop + History/About. Home lives
+     * in the toolbar, so it is intentionally not duplicated here. */
     private fun showMenu() {
+        // Home and the blocked/error pages are local app states, not web
+        // pages in the Gecko session: reloading or going forward there would
+        // resurrect a stale URL behind the overlay. Keep those items disabled
+        // unless real web content is showing. Desktop site just flips session
+        // settings, so it stays available everywhere.
+        val webVisible: Boolean =
+            homeOverlay.visibility != View.VISIBLE &&
+                blockedOverlay.visibility != View.VISIBLE &&
+                errorOverlay.visibility != View.VISIBLE
         val popup = PopupMenu(this, buttonMenu)
         popup.menu.add(MENU_GROUP, MENU_FORWARD, 0, getString(R.string.menu_forward))
-            .isEnabled = canGoForwardState
-        popup.menu.add(MENU_GROUP, MENU_HOME, 1, getString(R.string.menu_home))
-        popup.menu.add(MENU_GROUP, MENU_HISTORY, 2, getString(R.string.menu_history))
-        popup.menu.add(MENU_GROUP, MENU_ABOUT, 3, getString(R.string.menu_about))
+            .isEnabled = webVisible && canGoForwardState
+        popup.menu.add(MENU_GROUP, MENU_RELOAD, 1, getString(R.string.menu_reload))
+            .isEnabled = webVisible
+        popup.menu.add(MENU_GROUP, MENU_DESKTOP_SITE, 2, getString(R.string.menu_desktop_site))
+            .setCheckable(true)
+            .setChecked(sessionManager.isDesktopMode())
+        popup.menu.add(MENU_GROUP, MENU_HISTORY, 3, getString(R.string.menu_history))
+        popup.menu.add(MENU_GROUP, MENU_ABOUT, 4, getString(R.string.menu_about))
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                MENU_FORWARD -> sessionManager.goForward()
-                MENU_HOME -> showHome()
+                MENU_FORWARD -> if (webVisible) sessionManager.goForward()
+                MENU_RELOAD -> if (webVisible) sessionManager.reload()
+                MENU_DESKTOP_SITE -> {
+                    val enabled: Boolean = !sessionManager.isDesktopMode()
+                    sessionManager.setDesktopMode(enabled)
+                    // The new user-agent/viewport applies to subsequent
+                    // loads: re-render the current page in the requested
+                    // mode. On overlays there is nothing to reload — the
+                    // choice simply applies to the next navigation.
+                    if (webVisible) sessionManager.reload()
+                }
                 MENU_HISTORY -> startActivity(Intent(this, HistoryActivity::class.java))
                 MENU_ABOUT -> startActivity(Intent(this, AboutActivity::class.java))
             }
@@ -242,9 +293,46 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         popup.show()
     }
 
-    private fun updateNavigationButtons() {
-        buttonBack.isEnabled = canGoBackState
-        buttonBack.alpha = if (canGoBackState) 1.0f else 0.4f
+    /**
+     * Re-renders the omnibox from the single source of truth ([committedUrl]
+     * when web content shows, empty/hint on home). Called after any overlay
+     * transition that does not start a Gecko load.
+     */
+    private fun syncAddressBarToState() {
+        when {
+            homeOverlay.visibility == View.VISIBLE -> {
+                if (addressBar.text.isNotEmpty()) addressBar.setText("")
+            }
+            blockedOverlay.visibility == View.VISIBLE ||
+                errorOverlay.visibility == View.VISIBLE -> {
+                // Blocked/error overlays show the attempted URL, already set
+                // when the overlay was raised. Leave it untouched.
+            }
+            else -> {
+                val url: String? = committedUrl ?: pendingUrl
+                if (url != null) {
+                    if (!addressBar.isFocused && addressBar.text.toString() != url) {
+                        addressBar.setText(url)
+                    }
+                } else if (!addressBar.isFocused && addressBar.text.isNotEmpty()) {
+                    addressBar.setText("")
+                }
+            }
+        }
+    }
+
+    /**
+     * Hands input focus back to web content after a navigation commits.
+     * Clearing focus hides the cursor; hiding the keyboard dismisses it;
+     * requesting focus on the GeckoView keeps key/talkback input on the page
+     * instead of falling back to the omnibox. Safe to call repeatedly:
+     * once the bar is unfocused (e.g. later redirect hops) it is a no-op
+     * besides keeping the keyboard dismissed.
+     */
+    private fun releaseAddressBarFocus() {
+        if (addressBar.hasFocus()) addressBar.clearFocus()
+        hideKeyboard(addressBar)
+        geckoView.requestFocus()
     }
 
     private fun setSecureIndicator(secure: Boolean) {
@@ -295,15 +383,25 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
             hideAllOverlays()
             progressBar.visibility = View.VISIBLE
             progressBar.progress = 0
-            if (!addressBar.isFocused) addressBar.setText(url)
+            // Provisional display: the loading-start URL. The committed URL
+            // (redirects resolved) arrives via onLocationCommitted and
+            // overwrites this. Never clobber text the user is editing.
+            if (!addressBar.isFocused && addressBar.text.toString() != url) {
+                addressBar.setText(url)
+            }
             setSecureIndicator(secure = url.lowercase().startsWith("https://"))
+            // Navigation committed: move focus to the page and dismiss the
+            // keyboard. No-op on later redirect hops (already unfocused).
+            releaseAddressBarFocus()
         }
     }
 
     override fun onPageStopped(success: Boolean) {
         runOnUiThread {
             progressBar.visibility = View.GONE
-            val url: String = pendingUrl ?: return@runOnUiThread
+            // Prefer the committed URL (redirects resolved) over the
+            // loading-start URL so history never records an intermediate hop.
+            val url: String = committedUrl ?: pendingUrl ?: return@runOnUiThread
             if (url.equals("about:blank", ignoreCase = true)) return@runOnUiThread
             if (success) {
                 hasLoadedPage = true
@@ -311,6 +409,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
                     sessionManager.history.record(url, lastPageTitle)
                 }
             }
+            pendingUrl = null
         }
     }
 
@@ -338,7 +437,6 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     override fun onCanGoBackChanged(canGoBack: Boolean) {
         runOnUiThread {
             canGoBackState = canGoBack
-            updateNavigationButtons()
         }
     }
 
@@ -349,22 +447,53 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     }
 
     override fun onSecureStatusChanged(secure: Boolean) {
-        runOnUiThread { setSecureIndicator(secure) }
+        // A late callback from the page behind an overlay must never
+        // overwrite the overlay's own warning icon (e.g. a search page that
+        // is still loading when a blocked page is raised).
+        runOnUiThread {
+            if (homeOverlay.visibility == View.VISIBLE) return@runOnUiThread
+            if (blockedOverlay.visibility == View.VISIBLE) return@runOnUiThread
+            if (errorOverlay.visibility == View.VISIBLE) return@runOnUiThread
+            setSecureIndicator(secure)
+        }
+    }
+
+    override fun onLocationCommitted(url: String) {
+        runOnUiThread {
+            committedUrl = url
+            // Authoritative omnibox value (redirects resolved). Overlays
+            // manage their own display; never write over user typing.
+            if (homeOverlay.visibility == View.VISIBLE) return@runOnUiThread
+            if (blockedOverlay.visibility == View.VISIBLE) return@runOnUiThread
+            if (errorOverlay.visibility == View.VISIBLE) return@runOnUiThread
+            if (!addressBar.isFocused && addressBar.text.toString() != url) {
+                addressBar.setText(url)
+            }
+        }
     }
 
     override fun onBlockedTopLevel(url: String, reason: String) {
         runOnUiThread {
             sessionManager.stop()
+            progressBar.visibility = View.GONE
             hideAllOverlays()
             // Friendly page: show only the host, never the internal reason.
             blockedUrl.text = displayHost(url)
             blockedOverlay.visibility = View.VISIBLE
+            // The omnibox shows the attempted URL (not raw typed input), so
+            // refresh/back semantics stay consistent. The last good page
+            // stays in committedUrl behind the overlay for Go back.
+            if (addressBar.text.toString() != url) addressBar.setText(url)
+            lastAttemptedUrl = url
+            pendingUrl = null
             setSecureIndicator(secure = false)
+            releaseAddressBarFocus()
         }
     }
 
     override fun onNetworkError(url: String?, description: String) {
         runOnUiThread {
+            progressBar.visibility = View.GONE
             hideAllOverlays()
             errorDetail.text = if (url != null) {
                 "${getString(R.string.error_message)}\n\n${displayHost(url)}"
@@ -372,7 +501,15 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
                 getString(R.string.error_message)
             }
             errorOverlay.visibility = View.VISIBLE
+            if (url != null) {
+                // Retry must target the page that actually failed (link
+                // clicks and redirects never update the submitted input).
+                lastAttemptedUrl = url
+                if (addressBar.text.toString() != url) addressBar.setText(url)
+            }
+            pendingUrl = null
             setSecureIndicator(secure = false)
+            releaseAddressBarFocus()
         }
     }
 
@@ -392,8 +529,10 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         private const val MEET_URL: String = "https://meet.google.com/"
         private const val MENU_GROUP: Int = 0
         private const val MENU_FORWARD: Int = 1
-        private const val MENU_HOME: Int = 2
-        private const val MENU_HISTORY: Int = 3
-        private const val MENU_ABOUT: Int = 4
+        private const val MENU_RELOAD: Int = 2
+        private const val MENU_DESKTOP_SITE: Int = 3
+        private const val MENU_HISTORY: Int = 4
+        private const val MENU_ABOUT: Int = 5
+        private const val KEY_DESKTOP_MODE: String = "desktop_mode"
     }
 }
