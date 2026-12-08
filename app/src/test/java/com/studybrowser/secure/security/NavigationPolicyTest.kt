@@ -252,4 +252,35 @@ class NavigationPolicyTest {
         assertAllowed("https://docs.google.com/forms/d/e/ABC123/viewform")
         assertAllowed("https://drive.google.com/drive/folders/ABC123")
     }
+
+    @Test
+    fun `allows forms share-link slugs paths queries and fragments`() {
+        assertAllowed("https://forms.gle/")
+        assertAllowed("https://forms.gle/WtmToA8rBpUEM7yu7")
+        assertAllowed("https://forms.gle/another-form-id")
+        assertAllowed("https://forms.gle/another-form-id?usp=sharing")
+        assertAllowed("https://forms.gle/another-form-id?entry.123456=value")
+        assertAllowed("https://forms.gle/another-form-id?usp=header&embedded=true")
+        assertAllowed("https://forms.gle/abc?usp=sharing")
+        assertAllowed("https://forms.gle/abc?entry.123=value")
+        assertAllowed("https://forms.gle/abc#section")
+    }
+
+    @Test
+    fun `allows approved hosts regardless of case or trailing dot`() {
+        assertAllowed("https://FORMS.GLE/AbC")
+        assertAllowed("https://forms.gle./AbC?usp=sharing")
+        assertAllowed("https://GOOGLE.COM/search?q=education")
+        assertAllowed("https://google.com/search?q=education")
+    }
+
+    @Test
+    fun `blocks spoofed and unapproved hosts with paths and queries`() {
+        assertBlocked("https://google.com.attacker.example/")
+        assertBlocked("https://google.com.attacker.example/path")
+        assertBlocked("https://fakegoogle.com/")
+        assertBlocked("https://unapproved.example/abc?x=1")
+        assertBlocked("https://evilforms.gle/abc?x=1")
+        assertBlocked("https://forms.gle.evil.com/abc?x=1")
+    }
 }

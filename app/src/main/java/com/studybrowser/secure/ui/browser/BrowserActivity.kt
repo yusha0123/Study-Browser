@@ -79,6 +79,13 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
      */
     private var awaitingFirstPaint: Boolean = false
     /**
+     * True while an external `ACTION_VIEW` navigation is still in flight.
+     * Guards the session-init `about:blank` handler: the blank's `showHome()`
+     * (and its `stop()`) must not cancel a just-dispatched external load.
+     * Cleared at every navigation terminal (commit, stop, block, error).
+     */
+    private var externalNavigationPending: Boolean = false
+    /**
      * Companion to [awaitingFirstPaint]: a paint signal only ends the
      * transition after the new navigation has committed at least once
      * ([onLocationCommitted]). A compositor frame produced before the new
@@ -157,18 +164,50 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
 
         onBackPressedDispatcher.addCallback(this, backCallback)
         showHome()
+        // Cold start via an external link (tap in another app, "Open with",
+        // default-browser handling): route the VIEW intent through the same
+        // policy-checked navigation as typed input. Launcher starts skip
+        // this (action is MAIN, not VIEW) and stay on home.
+        handleExternalViewIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // Route through onResume exactly once.
         setIntent(intent)
+        // Warm start (running or background instance): handle the external
+        // link immediately; onResume below only handles History results, so
+        // a VIEW intent can never be navigated twice.
+        handleExternalViewIntent(intent)
     }
 
     override fun onResume() {
         super.onResume()
         // History screen returns the picked URL via a new intent.
         intent?.let { HistoryActivity.consumeResultUrl(it)?.let { url -> sessionManager.navigate(url) } }
+    }
+
+    /**
+     * Opens an external `ACTION_VIEW` link in the existing session.
+     * Cold start calls this from `onCreate` after `showHome()`; warm starts
+     * from [onNewIntent]. The URL goes through [BrowserSessionManager.navigate]
+     * — the same policy funnel as typed input — so allowlist, HTTPS-only,
+     * denylist and keyword checks all apply: approved pages load, everything
+     * else (including `intent://`/`file://`/non-HTTPS schemes, which
+     * [UrlValidator] rejects) lands on the existing blocked screen. The
+     * intent is consumed afterwards so rotation never replays a stale link.
+     */
+    private fun handleExternalViewIntent(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW) return
+        val url: String = intent.data?.toString() ?: return
+        lastAttemptedUrl = url
+        // Mark the navigation in flight BEFORE dispatch: the session-init
+        // about:blank callbacks arriving after this must not stop() it.
+        externalNavigationPending = true
+        sessionManager.navigate(url)
+        // Consume: keep the component so rotation recreates a plain launcher
+        // state instead of re-opening this link.
+        setIntent(Intent(this, BrowserActivity::class.java).setAction(Intent.ACTION_MAIN))
     }
 
     override fun onDestroy() {
@@ -465,9 +504,13 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
 
     override fun onPageStarted(url: String) {
         // GeckoView opens every new session on about:blank. That internal
-        // page must never replace the home screen or fill the address bar.
+        // page must never replace the home screen or fill the address bar —
+        // unless an external link was just dispatched: the init blank then
+        // arrives *after* the real loadUri, and its showHome()/stop() would
+        // cancel that load back to an empty home. In that case leave
+        // everything alone (onCreate already put up the home UI).
         if (url.equals("about:blank", ignoreCase = true)) {
-            runOnUiThread { showHome() }
+            runOnUiThread { if (!externalNavigationPending) showHome() }
             return
         }
         runOnUiThread {
@@ -511,6 +554,9 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     override fun onPageStopped(success: Boolean) {
         runOnUiThread {
             progressBar.visibility = View.GONE
+            // Any navigation — including a cold-start external link — has
+            // now terminated: the session-init blank guard no longer applies.
+            externalNavigationPending = false
             // Fallback reveal: if first-paint callbacks were missed for a
             // successful load, the document is complete now, so end the
             // transition. Failed loads keep the surface parked: an overlay
@@ -578,6 +624,9 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     override fun onLocationCommitted(url: String) {
         runOnUiThread {
             committedUrl = url
+            // A real page committed: the external navigation (if any) is no
+            // longer vulnerable to the session-init blank guard.
+            externalNavigationPending = false
             // The new navigation has committed: paints from here on belong
             // to it, so a pending transition may now be revealed. Record
             // this even over overlays — a commit behind a blocked/error
@@ -615,6 +664,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
             if (addressBar.text.toString() != url) addressBar.setText(url)
             lastAttemptedUrl = url
             pendingUrl = null
+            externalNavigationPending = false
             refreshSecurityIndicator()
             releaseAddressBarFocus()
         }
@@ -640,6 +690,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
                 if (addressBar.text.toString() != url) addressBar.setText(url)
             }
             pendingUrl = null
+            externalNavigationPending = false
             refreshSecurityIndicator()
             releaseAddressBarFocus()
         }
