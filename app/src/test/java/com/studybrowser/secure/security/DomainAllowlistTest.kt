@@ -58,4 +58,11 @@ class DomainAllowlistTest {
         assertFalse(DomainAllowlist.isAllowed("com"))
         assertFalse(DomainAllowlist.isAllowed(""))
     }
+
+    @Test
+    fun `approves forms share-link shortener host only`() {
+        assertTrue(DomainAllowlist.isAllowed("forms.gle"))
+        assertFalse(DomainAllowlist.isAllowed("evilforms.gle"))
+        assertFalse(DomainAllowlist.isAllowed("forms.gle.evil.com"))
+    }
 }

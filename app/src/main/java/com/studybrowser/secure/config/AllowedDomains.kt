@@ -15,6 +15,12 @@ package com.studybrowser.secure.config
  *   plain query text to `www.google.com/search`; the bare domain covers
  *   users who type `google.com`.
  * - `forms.google.com` — Google Forms listing, editing and responses.
+ * - `forms.gle` — Google's official Forms share-link shortener
+ *   (`forms.gle/<id>`). Shared form links use this host, never
+ *   `forms.google.com`, so without it every shared form is unreachable.
+ *   It serves only short-link redirects into `docs.google.com/forms`
+ *   (itself allowlisted); each redirect hop is re-validated independently,
+ *   so allowing the host cannot smuggle in another destination.
  * - `classroom.google.com` — Google Classroom courses and coursework.
  * - `drive.google.com` — Google Drive file browsing and previews.
  * - `docs.google.com` — Docs/Sheets/Slides viewing and editing.
@@ -68,6 +74,7 @@ object AllowedDomains {
         "www.google.com",
         "accounts.google.com",
         "forms.google.com",
+        "forms.gle",
         "classroom.google.com",
         "drive.google.com",
         "docs.google.com",
