@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSessionSettings
 import com.studybrowser.secure.security.NavigationPolicy
 import com.studybrowser.secure.security.SearchHelper
 
@@ -30,6 +31,24 @@ class BrowserSessionManager(
 
     val history: BrowserHistory = BrowserHistory(context.applicationContext)
 
+    /**
+     * Desktop-site request (GeckoView user-agent + viewport modes). Session
+     * state, not global: applied to the live session on change and to every
+     * newly created session in [ensureSession], so rotation/recreation keeps
+     * the user's choice. Takes effect on subsequent loads — callers reload
+     * the current page when web content is showing.
+     */
+    private var desktopMode: Boolean = false
+
+    fun isDesktopMode(): Boolean = desktopMode
+
+    fun setDesktopMode(enabled: Boolean) {
+        if (desktopMode == enabled) return
+        desktopMode = enabled
+        applyDesktopMode()
+        Log.i(NavigationPolicy.LOG_TAG, "Desktop site ${if (enabled) "enabled" else "disabled"}")
+    }
+
     /** Creates (or reuses) the process-wide runtime and opens a session. */
     @Synchronized
     fun ensureSession(): GeckoSession {
@@ -48,6 +67,8 @@ class BrowserSessionManager(
         newSession.setProgressDelegate(delegate)
         newSession.open(runtime)
         session = newSession
+        // A recreated session starts in mobile mode: re-apply the choice.
+        applyDesktopMode()
         return newSession
     }
 
@@ -90,6 +111,27 @@ class BrowserSessionManager(
 
     fun goForward() {
         session?.goForward()
+    }
+
+    /**
+     * Pushes the current desktop choice into the live session, if any.
+     * No-op before the first [ensureSession] — the flag is stored and
+     * applied when the session is created.
+     */
+    private fun applyDesktopMode() {
+        val live: GeckoSession = session ?: return
+        val userAgentMode: Int = if (desktopMode) {
+            GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+        } else {
+            GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+        }
+        val viewportMode: Int = if (desktopMode) {
+            GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+        } else {
+            GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+        }
+        live.settings.userAgentMode = userAgentMode
+        live.settings.viewportMode = viewportMode
     }
 
     fun destroy() {

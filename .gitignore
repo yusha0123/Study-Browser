@@ -12,3 +12,5 @@ keystore.properties
 .DS_Store
 # Signing keys must NEVER be committed.
 study-browser-release.jks
+# Kotlin Gradle
+.kotlin/

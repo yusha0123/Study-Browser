@@ -6,8 +6,10 @@
     android:orientation="vertical"
     android:background="@color/study_bg">
 
-    <!-- Toolbar: back, omnibox pill (lock + address), reload, menu.
-         Forward / Home / History / About live in the overflow menu.
+    <!-- Toolbar: home, omnibox pill (lock + address), menu.
+         Back uses the system gesture/button; Forward / Reload / Desktop site
+         / History / About live in the overflow menu; no back/reload buttons
+         in the bar.
          Top inset is applied dynamically (WindowInsetsHelper) so the toolbar
          sits below the status bar on edge-to-edge devices. -->
     <LinearLayout
@@ -23,13 +25,13 @@
         android:background="@drawable/toolbar_background">
 
         <ImageButton
-            android:id="@+id/buttonBack"
+            android:id="@+id/buttonHome"
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_arrow_back"
+            android:src="@drawable/ic_home"
             app:tint="@color/study_icon"
-            android:contentDescription="@string/desc_back" />
+            android:contentDescription="@string/desc_home" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -64,20 +66,15 @@
                 android:inputType="textUri"
                 android:imeOptions="actionGo"
                 android:singleLine="true"
+                android:maxLines="1"
+                android:scrollHorizontally="true"
+                android:ellipsize="end"
+                android:gravity="center_vertical"
                 android:selectAllOnFocus="true"
                 android:textSize="15sp"
                 android:textColor="@color/study_text"
                 android:textColorHint="@color/study_hint" />
         </LinearLayout>
-
-        <ImageButton
-            android:id="@+id/buttonReload"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_refresh"
-            app:tint="@color/study_icon"
-            android:contentDescription="@string/desc_reload" />
 
         <ImageButton
             android:id="@+id/buttonMenu"

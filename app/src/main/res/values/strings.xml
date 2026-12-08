@@ -6,11 +6,13 @@
     <string name="home_services">Approved services</string>
     <string name="address_hint">Search Google or enter address</string>
     <string name="desc_back">Back</string>
+    <string name="desc_home">Home</string>
     <string name="desc_forward">Forward</string>
     <string name="desc_reload">Reload</string>
     <string name="desc_menu">Menu</string>
     <string name="menu_forward">Forward</string>
-    <string name="menu_home">Home</string>
+    <string name="menu_reload">Reload</string>
+    <string name="menu_desktop_site">Desktop site</string>
     <string name="menu_history">History</string>
     <string name="menu_about">About Study Browser</string>
     <string name="about_title">Study Browser</string>

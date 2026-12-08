@@ -24,6 +24,15 @@ package com.studybrowser.secure.config
  * testing — without it sign-in redirects fail):
  * - `accounts.google.com` — Google sign-in, session selection, OAuth consent.
  *
+ * Redirect landing pages (Google sends signed-out users here instead of the
+ * app directly; blocking them breaks the home tiles):
+ * - `edu.google.com` — Google for Education hub. Classroom's signed-out
+ *   redirect chain (`classroom.google.com` → `accounts.google.com` →
+ *   `edu.google.com/.../classroom/`) lands here.
+ * - `workspace.google.com` — Google Workspace hub. Drive/Meet fall back to
+ *   this marketing/landing page when no session exists.
+ * - `app.google.com` — Google app host observed as a Meet redirect target.
+ *
  * Static assets / APIs (required for the pages above to render and function;
  * each was added only after observing a blocked subresource break a page):
  * - `apis.google.com` — Google JS API loader (`apis.google.com/js/...`)
@@ -69,6 +78,9 @@ object AllowedDomains {
         "www.gstatic.com",
         "fonts.googleapis.com",
         "fonts.gstatic.com",
+        "edu.google.com",
+        "workspace.google.com",
+        "app.google.com",
     )
 
     /**
