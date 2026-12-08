@@ -67,6 +67,25 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
      * URL or raw typed input.
      */
     private var committedUrl: String? = null
+    /**
+     * True while an overlay-to-web navigation is waiting for the new
+     * document's first paint. Armed in [onPageStarted] when a real load
+     * begins with an overlay covering the surface; the GeckoView is hidden
+     * meanwhile so the stale compositor frame never flashes. Cleared when
+     * new pixels arrive ([onFirstContentPaint]), on successful stop as a
+     * fallback, or when the transition is abandoned (home / back-to-page).
+     * Web-to-web navigations never arm this: the old page stays visible
+     * until the new one paints, which is standard browser behavior.
+     */
+    private var awaitingFirstPaint: Boolean = false
+    /**
+     * Companion to [awaitingFirstPaint]: a paint signal only ends the
+     * transition after the new navigation has committed at least once
+     * ([onLocationCommitted]). A compositor frame produced before the new
+     * document commits (or a late frame from the previous page) must never
+     * reveal the parked surface.
+     */
+    private var transitionNeedsCommit: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.Theme_StudyBrowser)
@@ -127,7 +146,11 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         }
         findViewById<Button>(R.id.blockedHome).setOnClickListener { showHome() }
         findViewById<Button>(R.id.errorRetry).setOnClickListener {
-            errorOverlay.visibility = View.GONE
+            // Do NOT hide the error overlay here: hiding it synchronously
+            // would expose the stale Gecko surface before the retry load
+            // starts. Leave it up; onPageStarted hides every overlay after
+            // parking the surface, and onBlockedTopLevel swaps overlays
+            // directly if the retry target is not allowed.
             lastAttemptedUrl?.let { sessionManager.navigate(it) }
         }
         findViewById<Button>(R.id.errorHome).setOnClickListener { showHome() }
@@ -229,6 +252,13 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     private fun showHome() {
         sessionManager.stop()
         hideAllOverlays()
+        // Park the surface hidden behind the home overlay. The next
+        // overlay-to-web navigation re-arms [awaitingFirstPaint] in
+        // onPageStarted and is revealed on first paint, so the page behind
+        // home can never flash. Abandon any in-flight transition wait.
+        awaitingFirstPaint = false
+        transitionNeedsCommit = false
+        geckoView.visibility = View.INVISIBLE
         homeOverlay.visibility = View.VISIBLE
         // Home is a local launcher, not a web page: no security icon at all
         // (a red warning here would falsely imply something is wrong).
@@ -296,7 +326,10 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     /**
      * Re-renders the omnibox from the single source of truth ([committedUrl]
      * when web content shows, empty/hint on home). Called after any overlay
-     * transition that does not start a Gecko load.
+     * transition that does not start a Gecko load. Also re-derives the
+     * security indicator and, when web content is the result, guarantees the
+     * surface is visible again (recovers the hidden surface after a blocked
+     * or failed overlay-to-web transition is dismissed back to the page).
      */
     private fun syncAddressBarToState() {
         when {
@@ -309,6 +342,14 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
                 // when the overlay was raised. Leave it untouched.
             }
             else -> {
+                // Returning to already-committed web content (never a new
+                // load): any parked/covered surface must come back now, and
+                // no pending first-paint wait applies to this page.
+                awaitingFirstPaint = false
+                transitionNeedsCommit = false
+                if (geckoView.visibility != View.VISIBLE) {
+                    geckoView.visibility = View.VISIBLE
+                }
                 val url: String? = committedUrl ?: pendingUrl
                 if (url != null) {
                     if (!addressBar.isFocused && addressBar.text.toString() != url) {
@@ -319,6 +360,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
                 }
             }
         }
+        refreshSecurityIndicator()
     }
 
     /**
@@ -343,6 +385,57 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         secureIcon.contentDescription = getString(
             if (secure) R.string.desc_secure else R.string.desc_not_secure,
         )
+    }
+
+    /**
+     * Derives the address-bar security indicator strictly from the currently
+     * displayed state — never from a remembered flag. Home shows no icon;
+     * blocked/error overlays always show the warning; web content reflects
+     * the displayed URL's scheme (allowed pages are HTTPS-only, hence the
+     * lock). Every transition that changes what is on screen calls this, so
+     * a stale warning can never survive a navigation back to an allowed
+     * page, and a blocked page can never inherit a stale lock.
+     */
+    private fun refreshSecurityIndicator() {
+        when {
+            homeOverlay.visibility == View.VISIBLE -> {
+                secureIcon.visibility = View.GONE
+            }
+            blockedOverlay.visibility == View.VISIBLE ||
+                errorOverlay.visibility == View.VISIBLE -> {
+                setSecureIndicator(secure = false)
+            }
+            else -> {
+                val url: String? = committedUrl ?: pendingUrl
+                if (url == null) {
+                    secureIcon.visibility = View.GONE
+                } else {
+                    setSecureIndicator(secure = url.lowercase().startsWith("https://"))
+                }
+            }
+        }
+    }
+
+    /**
+     * Reveals the Gecko surface once new content is actually on screen.
+     * No-op unless an overlay-to-web transition is armed, and never reveals
+     * over an overlay raised meanwhile (e.g. a redirect blocked after the
+     * load started): the overlay owns the screen then, and the pending Back
+     * path re-reveals the previous page via [syncAddressBarToState]. Also
+     * requires the new navigation to have committed first
+     * ([transitionNeedsCommit]): a paint that arrives before any commit
+     * belongs to the previous page, not the new one.
+     */
+    private fun revealWebContentIfArmed() {
+        if (!awaitingFirstPaint) return
+        if (transitionNeedsCommit) return
+        awaitingFirstPaint = false
+        if (homeOverlay.visibility == View.VISIBLE) return
+        if (blockedOverlay.visibility == View.VISIBLE) return
+        if (errorOverlay.visibility == View.VISIBLE) return
+        if (geckoView.visibility != View.VISIBLE) {
+            geckoView.visibility = View.VISIBLE
+        }
     }
 
     private fun displayHost(url: String): String {
@@ -380,6 +473,20 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         runOnUiThread {
             pendingUrl = url
             lastPageTitle = null
+            // Overlay-to-web transition (home/blocked/error -> real load):
+            // park the surface BEFORE hiding the overlay so the stale
+            // compositor frame is never exposed. It is revealed again on
+            // first paint (see onFirstContentPaint) or successful stop.
+            // Web-to-web loads skip this: the old page stays until the new
+            // one paints, which is standard browser behavior, not a flash.
+            if (homeOverlay.visibility == View.VISIBLE ||
+                blockedOverlay.visibility == View.VISIBLE ||
+                errorOverlay.visibility == View.VISIBLE
+            ) {
+                awaitingFirstPaint = true
+                transitionNeedsCommit = true
+                geckoView.visibility = View.INVISIBLE
+            }
             hideAllOverlays()
             progressBar.visibility = View.VISIBLE
             progressBar.progress = 0
@@ -389,16 +496,26 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
             if (!addressBar.isFocused && addressBar.text.toString() != url) {
                 addressBar.setText(url)
             }
-            setSecureIndicator(secure = url.lowercase().startsWith("https://"))
+            refreshSecurityIndicator()
             // Navigation committed: move focus to the page and dismiss the
             // keyboard. No-op on later redirect hops (already unfocused).
             releaseAddressBarFocus()
         }
     }
 
+    override fun onFirstContentPaint() {
+        // New pixels are on screen: end the overlay-to-web transition.
+        runOnUiThread { revealWebContentIfArmed() }
+    }
+
     override fun onPageStopped(success: Boolean) {
         runOnUiThread {
             progressBar.visibility = View.GONE
+            // Fallback reveal: if first-paint callbacks were missed for a
+            // successful load, the document is complete now, so end the
+            // transition. Failed loads keep the surface parked: an overlay
+            // owns the screen, and Back re-reveals the previous page.
+            if (success) revealWebContentIfArmed()
             // Prefer the committed URL (redirects resolved) over the
             // loading-start URL so history never records an intermediate hop.
             val url: String = committedUrl ?: pendingUrl ?: return@runOnUiThread
@@ -461,14 +578,22 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
     override fun onLocationCommitted(url: String) {
         runOnUiThread {
             committedUrl = url
+            // The new navigation has committed: paints from here on belong
+            // to it, so a pending transition may now be revealed. Record
+            // this even over overlays — a commit behind a blocked/error
+            // overlay still proves the paint signal is fresh, not stale.
+            if (awaitingFirstPaint) transitionNeedsCommit = false
             // Authoritative omnibox value (redirects resolved). Overlays
             // manage their own display; never write over user typing.
+            // The indicator is re-derived from the committed URL so it can
+            // never lag behind back/forward/redirect transitions.
             if (homeOverlay.visibility == View.VISIBLE) return@runOnUiThread
             if (blockedOverlay.visibility == View.VISIBLE) return@runOnUiThread
             if (errorOverlay.visibility == View.VISIBLE) return@runOnUiThread
             if (!addressBar.isFocused && addressBar.text.toString() != url) {
                 addressBar.setText(url)
             }
+            refreshSecurityIndicator()
         }
     }
 
@@ -477,6 +602,10 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
             sessionManager.stop()
             progressBar.visibility = View.GONE
             hideAllOverlays()
+            // Keep any stale page parked behind this opaque overlay so it
+            // can never peek through during the swap. Dismissing back to the
+            // previous page re-reveals it via syncAddressBarToState().
+            geckoView.visibility = View.INVISIBLE
             // Friendly page: show only the host, never the internal reason.
             blockedUrl.text = displayHost(url)
             blockedOverlay.visibility = View.VISIBLE
@@ -486,7 +615,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
             if (addressBar.text.toString() != url) addressBar.setText(url)
             lastAttemptedUrl = url
             pendingUrl = null
-            setSecureIndicator(secure = false)
+            refreshSecurityIndicator()
             releaseAddressBarFocus()
         }
     }
@@ -495,6 +624,9 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         runOnUiThread {
             progressBar.visibility = View.GONE
             hideAllOverlays()
+            // Same parking as the blocked path: the failed load never
+            // painted, so keep the stale surface hidden behind the overlay.
+            geckoView.visibility = View.INVISIBLE
             errorDetail.text = if (url != null) {
                 "${getString(R.string.error_message)}\n\n${displayHost(url)}"
             } else {
@@ -508,7 +640,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
                 if (addressBar.text.toString() != url) addressBar.setText(url)
             }
             pendingUrl = null
-            setSecureIndicator(secure = false)
+            refreshSecurityIndicator()
             releaseAddressBarFocus()
         }
     }

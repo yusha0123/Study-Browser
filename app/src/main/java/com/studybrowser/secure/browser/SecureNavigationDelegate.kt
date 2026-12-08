@@ -38,6 +38,8 @@ class SecureNavigationDelegate(
         fun onSecureStatusChanged(secure: Boolean)
         /** Committed top-level URL (redirects resolved). Never about:blank. */
         fun onLocationCommitted(url: String)
+        /** First pixels of a newly loaded document are on screen. */
+        fun onFirstContentPaint()
         fun onBlockedTopLevel(url: String, reason: String)
         fun onNetworkError(url: String?, description: String)
         fun onDownloadBlocked(url: String)
@@ -151,6 +153,20 @@ class SecureNavigationDelegate(
         val url: String = response.uri
         Log.i(NavigationPolicy.LOG_TAG, "Download blocked (downloads disabled): $url")
         callbacks.onDownloadBlocked(url)
+    }
+
+    /**
+     * First contentful paint of a newly loaded document: the compositor now
+     * holds new pixels. The activity uses this to reveal the surface after
+     * an overlay-to-web transition instead of flashing the previous page.
+     *
+     * Deliberately NOT forwarded: onFirstComposite. It fires for any first
+     * frame (surface (re)creation, old retained frame) and can arrive before
+     * the new document paints — revealing on it re-exposes the stale page
+     * the transition is hiding.
+     */
+    override fun onFirstContentfulPaint(session: GeckoSession) {
+        callbacks.onFirstContentPaint()
     }
 
     override fun onCrash(session: GeckoSession) {
