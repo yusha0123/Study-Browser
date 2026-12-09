@@ -34,21 +34,23 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+                <!-- APP_BROWSER lives on the launcher entry point (the
+                     canonical Chrome/Firefox shape): one browser entry
+                     filter, so per-filter and per-activity role evaluation
+                     across AOSP/OEM controllers see the same declaration.
+                     History/About stay non-exported. -->
+                <category android:name="android.intent.category.APP_BROWSER" />
             </intent-filter>
             <!-- Browser registration: makes Study Browser eligible in
                  Settings → Apps → Default apps → Browser app. VIEW/BROWSABLE
-                 for http/https links; APP_BROWSER so the role system lists
-                 it as a browser. History/About stay non-exported. -->
+                 for http/https links (no host = any host, so the role query
+                 matches and handleAllWebDataURI is true). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="http" />
                 <data android:scheme="https" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.APP_BROWSER" />
             </intent-filter>
         </activity>
 
