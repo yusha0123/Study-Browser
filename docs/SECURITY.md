@@ -29,8 +29,18 @@ as Navigation + Content + Progress delegate on the one `GeckoSession`:
 | Address bar, home buttons, history | `BrowserSessionManager.navigate()` | Policy-checked *before* `loadUri` is ever called |
 | Back/forward | Gecko history | History only contains policy-approved pages; any redirect they trigger re-enters the delegate |
 | Downloads / external responses | `onExternalResponse` | Dropped. Downloads are disabled by design; user sees a notice |
-| Non-HTTP(S) schemes | `onLoadRequest` via `UrlValidator` | `javascript:`, `data:`, `file:`, `intent:`, `fb://`, `market://`, … all denied — the app **never** fires an external `ACTION_VIEW` intent |
+| Non-HTTP(S) schemes | `onLoadRequest` via `UrlValidator` | `javascript:`, `data:`, `file:`, `fb://`, `market://`, … are denied. The sole exception is an exact Google Play Services device-phone-verification intent, reconstructed as an explicit component; all other intent URIs are blocked. |
+| Camera / microphone | `MeetPermissionDelegate` (1.0.2) | Granted only on the allowlisted Meet host with the matching Android permission already granted; camera/mic sources only, never screen share. All other content permissions are denied. |
 | Network failures, crashes | `onLoadError` / `onCrash` | Load halted; in-app error screen (no raw `about:neterror` leakage) |
+
+## Stored data (1.0.2)
+
+- History records approved pages only and never records
+  `accounts.google.com` (sign-in state can appear in query strings).
+- `android:allowBackup="false"`: history and settings stay on the device
+  and are not included in cloud backup.
+- Settings stores one durable UI choice (desktop site) in private
+  `SharedPreferences`; no browsing URLs are written there.
 
 ## What is NOT claimed (honest limitations)
 
@@ -43,10 +53,10 @@ as Navigation + Content + Progress delegate on the one `GeckoSession`:
    this is **not full network isolation**. For kiosk-grade containment, pair
    the app with device-level controls (managed profile / DNS filtering / VPN
    allowlist) — see `docs/RELEASE.md` deployment notes.
-2. **Google service A/V.** Camera/mic permissions are requested for Meet, but
-   content permission prompts use GeckoView defaults; if Meet media fails on a
-   given device, that is a documented limitation, not a policy hole (media
-   still only flows to allowlisted Meet hosts).
+2. **Google service A/V.** Camera/mic capture is granted only on the
+   allowlisted Meet host via `MeetPermissionDelegate`, and only when the
+   matching Android permission is already granted. Screen sharing is never
+   granted. Media still only flows to allowlisted Meet hosts.
 3. **Search-query keywords.** The keyword layer applies uniformly, including
    to `www.google.com/search?q=…`. Searching for a social platform's *name*
    is therefore blocked on the results page. This is intentional (spec:
@@ -57,8 +67,10 @@ as Navigation + Content + Progress delegate on the one `GeckoSession`:
 
 ## Auditing
 
-- Logcat tag **`StudyBrowserPolicy`**: every decision logs
-  `url + category + reason`. Subresource blocks are logged at INFO.
+- Logcat tag **`StudyBrowserPolicy`**: decisions log only a URL's scheme and
+  host plus its category. Paths, queries and fragments are omitted because
+  authentication URLs may contain sensitive state or tokens. Subresource
+  blocks are logged at INFO.
 - Policy code is pure JVM (`java.net` only, no Android APIs) so the entire
   suite runs as local unit tests: `:app:testDebugUnitTest`.
 
@@ -86,3 +98,31 @@ broad wildcard. For each candidate host:
 - Matching is lowercase + up-to-3× percent-decoded + tokenized on
   non-alphanumerics, so `%69nstagram`, `%2569nstagram` and `INSTAGRAM` are all
   caught, while substrings inside longer words are not.
+- Narrow host exemption (`NavigationPolicy`): `accounts.google.com` skips the
+  keyword layer because Google's own login state names other properties
+  (`CheckCookie?checkedDomains=youtube`, `flowName=GlifWebSignIn`). No
+  navigation can result from a parameter value; nested redirect targets
+  (`continue`, `url`, …) are still re-validated, so an exempt-host redirect
+  smuggling a social URL is still blocked as REDIRECT. No other host is
+  exempt — the same token on `www.google.com` still blocks as KEYWORD.
+- Google authentication hosts (`security/GoogleAuthHosts.kt`): the policy
+  recognises the *class* of Google-owned sign-in / landing infrastructure
+  (`accounts.google.com`, `login.google.com`, `gds.google.com`, `one.google.com`,
+  `oauth.google.com`, `consent.google.com`, `ogs.google.com`, `security.google.com`,
+  `passwords.google.com`, `identitytoolkit.google.com`, plus the root
+  `google.com` and any future Google-owned label matching the same auth
+  family). A host qualifies only when it is exactly `google.com` or ends
+  with `.google.com` (exact domain boundary —
+  `accounts.google.com.evil.com` does not match) AND has a known auth
+  role. These hosts pass as `GOOGLE_AUTH_TRANSITION` even when they are
+  not in the education allowlist, so Google login flows complete without
+  needing to track every Google endpoint. The keyword layer is also
+  skipped on those hosts (same reason as above). This never opens
+  general-purpose Google traffic — search, mail, play, photos, youtube,
+  etc. are still decided by the education allowlist.
+- Redirect-chain extraction (`security/RedirectValidator.kt`) peels nested
+  `continue`/`url`/`redirect`/… parameters **recursively** (up to a
+  depth cap of 4, to prevent abusive chains from exhausting the
+  extractor), so Google's multi-level-encoded login chains (`continue%253D…`,
+  `continue%25253D…`, …) work without opening the door to arbitrary
+  redirects.

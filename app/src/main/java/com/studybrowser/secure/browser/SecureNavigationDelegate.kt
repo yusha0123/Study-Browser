@@ -6,6 +6,7 @@ import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebResponse
 import com.studybrowser.secure.security.NavigationPolicy
+import com.studybrowser.secure.security.UrlValidator
 
 /**
  * All GeckoView navigation callbacks funnel through the centralized
@@ -44,6 +45,8 @@ class SecureNavigationDelegate(
         fun onNetworkError(url: String?, description: String)
         fun onDownloadBlocked(url: String)
         fun loadInCurrentSession(url: String)
+        /** Handles the one explicitly supported Google auth deep link. */
+        fun onGoogleAuthIntent(uri: String, triggerUri: String?)
     }
 
     // -- NavigationDelegate -------------------------------------------------
@@ -53,6 +56,21 @@ class SecureNavigationDelegate(
         request: GeckoSession.NavigationDelegate.LoadRequest,
     ): GeckoResult<AllowOrDeny>? {
         val url: String = request.uri
+        if (url.startsWith("intent:", ignoreCase = true)) {
+            val isCurrentTarget =
+                request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT ||
+                    request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NONE
+            if (isCurrentTarget) {
+                callbacks.onGoogleAuthIntent(url, request.triggerUri)
+            } else {
+                callbacks.onBlockedTopLevel(url, "Unsupported navigation target.")
+            }
+            Log.i(
+                NavigationPolicy.LOG_TAG,
+                "External intent intercepted scheme=intent target=${request.target}",
+            )
+            return GeckoResult.fromValue(AllowOrDeny.DENY)
+        }
         val decision: NavigationPolicy.Decision = if (request.isRedirect) {
             NavigationPolicy.decideRedirect(request.triggerUri ?: url, url)
         } else {
@@ -61,7 +79,7 @@ class SecureNavigationDelegate(
         Log.i(
             NavigationPolicy.LOG_TAG,
             "onLoadRequest redirect=${request.isRedirect} target=${request.target} " +
-                "decision=${decision.category} url=$url reason=${decision.reason}",
+                "decision=${decision.category} url=${UrlValidator.safeLogUrl(url)}",
         )
         return if (decision.allowed) {
             null // ALLOW: returning null lets Gecko continue the load.
@@ -84,7 +102,7 @@ class SecureNavigationDelegate(
         if (!decision.allowed) {
             Log.i(
                 NavigationPolicy.LOG_TAG,
-                "Subresource blocked: $url (${decision.category}: ${decision.reason})",
+                "Subresource blocked: ${UrlValidator.safeLogUrl(url)} (${decision.category})",
             )
             return GeckoResult.fromValue(AllowOrDeny.DENY)
         }
@@ -96,7 +114,7 @@ class SecureNavigationDelegate(
         val decision: NavigationPolicy.Decision = NavigationPolicy.decide(target)
         Log.i(
             NavigationPolicy.LOG_TAG,
-            "onNewSession decision=${decision.category} url=$target",
+            "onNewSession decision=${decision.category} url=${UrlValidator.safeLogUrl(target)}",
         )
         if (!decision.allowed) {
             callbacks.onBlockedTopLevel(target, decision.reason)
@@ -113,7 +131,10 @@ class SecureNavigationDelegate(
         uri: String?,
         error: org.mozilla.geckoview.WebRequestError,
     ): GeckoResult<String>? {
-        Log.i(NavigationPolicy.LOG_TAG, "onLoadError uri=$uri error=$error")
+        Log.i(
+            NavigationPolicy.LOG_TAG,
+            "onLoadError uri=${uri?.let(UrlValidator::safeLogUrl) ?: "<none>"} error=$error",
+        )
         callbacks.onNetworkError(uri, error.toString())
         // Returning null halts the load entirely (documented contract);
         // the activity shows its own error UI.
@@ -151,7 +172,10 @@ class SecureNavigationDelegate(
 
     override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
         val url: String = response.uri
-        Log.i(NavigationPolicy.LOG_TAG, "Download blocked (downloads disabled): $url")
+        Log.i(
+            NavigationPolicy.LOG_TAG,
+            "Download blocked (downloads disabled): ${UrlValidator.safeLogUrl(url)}",
+        )
         callbacks.onDownloadBlocked(url)
     }
 
@@ -176,7 +200,7 @@ class SecureNavigationDelegate(
     // -- ProgressDelegate ----------------------------------------------------
 
     override fun onPageStart(session: GeckoSession, url: String) {
-        Log.i(NavigationPolicy.LOG_TAG, "onPageStart url=$url")
+        Log.i(NavigationPolicy.LOG_TAG, "onPageStart url=${UrlValidator.safeLogUrl(url)}")
         callbacks.onPageStarted(url)
     }
 
@@ -190,10 +214,4 @@ class SecureNavigationDelegate(
         callbacks.onProgressChanged(progress)
     }
 
-    // -- helpers --------------------------------------------------------------
-
-    private fun deny(reason: String): GeckoResult<AllowOrDeny> {
-        Log.i(NavigationPolicy.LOG_TAG, "Denied navigation: $reason")
-        return GeckoResult.fromValue(AllowOrDeny.DENY)
-    }
 }

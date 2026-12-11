@@ -24,12 +24,15 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.studybrowser.secure.R
 import com.studybrowser.secure.browser.BrowserSessionManager
+import com.studybrowser.secure.browser.GoogleAuthIntentHandler
 import com.studybrowser.secure.browser.SecureNavigationDelegate
 import com.studybrowser.secure.security.NavigationPolicy
 import com.studybrowser.secure.security.SearchHelper
-import com.studybrowser.secure.ui.about.AboutActivity
+import com.studybrowser.secure.security.UrlValidator
 import com.studybrowser.secure.ui.common.WindowInsetsHelper
 import com.studybrowser.secure.ui.history.HistoryActivity
+import com.studybrowser.secure.ui.settings.SettingsActivity
+import java.security.MessageDigest
 
 /**
  * Single-screen minimal browser: toolbar, progress, title, secure indicator,
@@ -93,6 +96,9 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
      * reveal the parked surface.
      */
     private var transitionNeedsCommit: Boolean = false
+    /** Bounds repeated native auth handoffs; only a digest is retained. */
+    private val handledGoogleAuthIntentDigests: MutableSet<String> = mutableSetOf()
+    private var googleAuthHandoffCount: Int = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.Theme_StudyBrowser)
@@ -124,12 +130,9 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         buttonMenu = findViewById(R.id.buttonMenu)
 
         sessionManager = BrowserSessionManager(this, this)
-        // Rotation recreates the activity (and its session): carry the
-        // desktop choice over before the session is created so it applies
-        // from the first load.
-        if (savedInstanceState?.getBoolean(KEY_DESKTOP_MODE, false) == true) {
-            sessionManager.setDesktopMode(true)
-        }
+        // Desktop choice is durable (BrowserPreferences, 1.0.2): the manager
+        // loads it on construction, so rotation and process recreation keep
+        // it without saved-instance-state plumbing.
         geckoView.setSession(sessionManager.ensureSession())
 
         addressBar.setOnEditorActionListener { view, actionId, _ ->
@@ -183,6 +186,9 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
 
     override fun onResume() {
         super.onResume()
+        // Settings may have changed the persisted desktop choice while this
+        // activity was stopped: re-apply it to the live session.
+        sessionManager.syncDesktopModeFromPreferences()
         // History screen returns the picked URL via a new intent.
         intent?.let { HistoryActivity.consumeResultUrl(it)?.let { url -> sessionManager.navigate(url) } }
     }
@@ -215,9 +221,26 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         super.onDestroy()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putBoolean(KEY_DESKTOP_MODE, sessionManager.isDesktopMode())
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_MEET_PERMISSIONS) return
+        if (grantResults.isNotEmpty() &&
+            grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+        ) {
+            // Permissions now exist for the next Meet media prompt. Reload
+            // only when Meet content is showing so an in-progress page is
+            // not disturbed elsewhere.
+            val current: String? = committedUrl ?: pendingUrl
+            if (current != null && current.startsWith("https://meet.google.com", ignoreCase = true)) {
+                sessionManager.reload()
+            }
+        } else {
+            Toast.makeText(this, R.string.meet_permissions_denied, Toast.LENGTH_LONG).show()
+        }
     }
 
     /** Back: dismiss overlays, then page history, then home, then exit. */
@@ -319,8 +342,9 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         errorOverlay.visibility = View.GONE
     }
 
-    /** Overflow (⋮) menu: Forward/Reload/Desktop + History/About. Home lives
-     * in the toolbar, so it is intentionally not duplicated here. */
+    /** Overflow (⋮) menu: Forward/Reload/Desktop + History + Settings last
+      * (Chrome/Material convention). Home lives in the toolbar; About lives
+      * in Settings — neither is duplicated here. */
     private fun showMenu() {
         // Home and the blocked/error pages are local app states, not web
         // pages in the Gecko session: reloading or going forward there would
@@ -340,7 +364,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
             .setCheckable(true)
             .setChecked(sessionManager.isDesktopMode())
         popup.menu.add(MENU_GROUP, MENU_HISTORY, 3, getString(R.string.menu_history))
-        popup.menu.add(MENU_GROUP, MENU_ABOUT, 4, getString(R.string.menu_about))
+        popup.menu.add(MENU_GROUP, MENU_SETTINGS, 4, getString(R.string.menu_settings))
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 MENU_FORWARD -> if (webVisible) sessionManager.goForward()
@@ -355,7 +379,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
                     if (webVisible) sessionManager.reload()
                 }
                 MENU_HISTORY -> startActivity(Intent(this, HistoryActivity::class.java))
-                MENU_ABOUT -> startActivity(Intent(this, AboutActivity::class.java))
+                MENU_SETTINGS -> startActivity(Intent(this, SettingsActivity::class.java))
             }
             true
         }
@@ -702,6 +726,51 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         }
     }
 
+    override fun onGoogleAuthIntent(uri: String, triggerUri: String?) {
+        runOnUiThread {
+            val digest: String = MessageDigest.getInstance("SHA-256")
+                .digest(uri.toByteArray(Charsets.UTF_8))
+                .joinToString("") { byte -> "%02x".format(byte) }
+            if (handledGoogleAuthIntentDigests.contains(digest) ||
+                googleAuthHandoffCount >= MAX_GOOGLE_AUTH_HANDOFFS
+            ) {
+                rejectGoogleAuthIntent("Repeated Google verification intent.")
+                return@runOnUiThread
+            }
+            val request: GoogleAuthIntentHandler.Request =
+                GoogleAuthIntentHandler.parse(uri, triggerUri) ?: run {
+                    rejectGoogleAuthIntent("Unsupported external intent.")
+                    return@runOnUiThread
+                }
+            handledGoogleAuthIntentDigests.add(digest)
+            googleAuthHandoffCount += 1
+
+            if (GoogleAuthIntentHandler.launch(this, request)) {
+                // Gecko has already denied the intent URI. Keep the current
+                // page visible while the native verification UI is active.
+                externalNavigationPending = false
+                progressBar.visibility = View.GONE
+                return@runOnUiThread
+            }
+
+            val fallback: String? = request.fallbackUrl
+            if (fallback != null &&
+                NavigationPolicy.decideRedirect(triggerUri ?: fallback, fallback).allowed
+            ) {
+                lastAttemptedUrl = fallback
+                externalNavigationPending = true
+                sessionManager.navigate(fallback)
+            } else {
+                rejectGoogleAuthIntent("Google verification handler unavailable.")
+            }
+        }
+    }
+
+    /** Never echo an untrusted intent URI (which may contain auth tokens) into the omnibox. */
+    private fun rejectGoogleAuthIntent(reason: String) {
+        onBlockedTopLevel("intent://external-app/", reason)
+    }
+
     override fun loadInCurrentSession(url: String) {
         // Deferred by contract (never load synchronously inside onNewSession).
         geckoView.post { sessionManager.loadApproved(url) }
@@ -715,7 +784,7 @@ class BrowserActivity : AppCompatActivity(), SecureNavigationDelegate.Callbacks 
         private const val MENU_RELOAD: Int = 2
         private const val MENU_DESKTOP_SITE: Int = 3
         private const val MENU_HISTORY: Int = 4
-        private const val MENU_ABOUT: Int = 5
-        private const val KEY_DESKTOP_MODE: String = "desktop_mode"
+        private const val MENU_SETTINGS: Int = 5
+        private const val MAX_GOOGLE_AUTH_HANDOFFS: Int = 2
     }
 }

@@ -254,6 +254,44 @@ class NavigationPolicyTest {
     }
 
     @Test
+    fun `google device verification endpoint remains allowlisted`() {
+        assertAllowed(
+            "https://accounts.google.com/devicephoneverification/begin?flow=signin",
+        )
+    }
+
+    @Test
+    fun `allows google checkcookie login flow carrying checkedDomains`() {
+        // Real post-sign-in shape (token truncated): Google's own login state
+        // names other properties (checkedDomains=youtube). Must not trip the
+        // social-keyword layer on the sign-in host.
+        assertAllowed(
+            "https://accounts.google.com/CheckCookie?continue=https://www.google.com/&hl=en&checkedDomains=youtube&pstMsg=1&flowName=GlifWebSignIn&chtml=LoginDoneHtml",
+        )
+    }
+
+    @Test
+    fun `keyword exemption never allows nested social redirects`() {
+        // Open-redirect protection stays intact on the exempt host: a nested
+        // social target is still blocked as REDIRECT.
+        val decision: NavigationPolicy.Decision = NavigationPolicy.decideRedirect(
+            "https://accounts.google.com/CheckCookie?continue=https://www.google.com/",
+            "https://accounts.google.com/CheckCookie?continue=https://instagram.com/",
+        )
+        assertFalse(decision.allowed)
+        assertEquals(NavigationPolicy.Category.REDIRECT, decision.category)
+    }
+
+    @Test
+    fun `keyword layer still enforced outside the sign-in host`() {
+        // The exemption is host-scoped: the same token elsewhere still blocks.
+        val decision: NavigationPolicy.Decision = assertBlocked(
+            "https://www.google.com/?checkedDomains=youtube",
+        )
+        assertEquals(NavigationPolicy.Category.KEYWORD, decision.category)
+    }
+
+    @Test
     fun `allows forms share-link slugs paths queries and fragments`() {
         assertAllowed("https://forms.gle/")
         assertAllowed("https://forms.gle/WtmToA8rBpUEM7yu7")

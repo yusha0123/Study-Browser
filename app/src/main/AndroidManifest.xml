@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- The only package queried/started outside Study Browser is the fixed
+         Google Play Services authentication component for device verification. -->
+    <queries>
+        <package android:name="com.google.android.gms" />
+    </queries>
+
     <!-- Study Browser needs exactly one dangerous-adjacent permission:
          INTERNET for loading approved educational pages. No location,
          contacts, SMS or storage permissions are requested. Camera and
@@ -23,7 +29,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.StudyBrowser.Starting"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:supportsRtl="true">
 
         <activity
@@ -56,6 +62,12 @@
 
         <activity
             android:name=".ui.history.HistoryActivity"
+            android:exported="false"
+            android:theme="@style/Theme.StudyBrowser"
+            android:parentActivityName=".ui.browser.BrowserActivity" />
+
+        <activity
+            android:name=".ui.settings.SettingsActivity"
             android:exported="false"
             android:theme="@style/Theme.StudyBrowser"
             android:parentActivityName=".ui.browser.BrowserActivity" />

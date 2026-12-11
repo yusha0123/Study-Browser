@@ -64,6 +64,21 @@ object UrlValidator {
     }
 
     /**
+     * Safe URL summary for diagnostics. Never includes path, query, fragment,
+     * credentials, or malformed input, all of which may contain secrets.
+     */
+    fun safeLogUrl(rawUrl: String): String {
+        val uri: URI = try {
+            URI(rawUrl)
+        } catch (_: Exception) {
+            return "<redacted-url>"
+        }
+        val scheme: String = uri.scheme?.lowercase() ?: return "<redacted-url>"
+        val host: String? = uri.host?.let(::normalizeHost)
+        return if (host != null) "$scheme://$host" else "$scheme:<redacted>"
+    }
+
+    /**
      * Normalizes a hostname: lowercase, strips trailing dots (FQDN root),
      * converts internationalized names to punycode via [IDN.toASCII], and
      * enforces strict LDH (letters-digits-hyphen) labels. Returns null when

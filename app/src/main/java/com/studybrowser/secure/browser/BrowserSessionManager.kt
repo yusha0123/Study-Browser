@@ -7,6 +7,7 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import com.studybrowser.secure.security.NavigationPolicy
 import com.studybrowser.secure.security.SearchHelper
+import com.studybrowser.secure.security.UrlValidator
 
 /**
  * Owns the single [GeckoSession] and its [GeckoRuntime], and is the only code
@@ -25,6 +26,8 @@ class BrowserSessionManager(
 ) {
 
     private val delegate = SecureNavigationDelegate(callbacks)
+    private val preferences = BrowserPreferences(context.applicationContext)
+    private val permissionDelegate = MeetPermissionDelegate(context.applicationContext)
 
     var session: GeckoSession? = null
         private set
@@ -32,21 +35,38 @@ class BrowserSessionManager(
     val history: BrowserHistory = BrowserHistory(context.applicationContext)
 
     /**
-     * Desktop-site request (GeckoView user-agent + viewport modes). Session
-     * state, not global: applied to the live session on change and to every
-     * newly created session in [ensureSession], so rotation/recreation keeps
-     * the user's choice. Takes effect on subsequent loads — callers reload
-     * the current page when web content is showing.
+     * Desktop-site request (GeckoView user-agent + viewport modes). Persisted
+     * in [BrowserPreferences] so the choice survives process death (1.0.2);
+     * applied to the live session on change and to every newly created
+     * session in [ensureSession]. Takes effect on subsequent loads — callers
+     * reload the current page when web content is showing.
      */
-    private var desktopMode: Boolean = false
+    private var desktopMode: Boolean = preferences.isDesktopMode()
 
     fun isDesktopMode(): Boolean = desktopMode
 
     fun setDesktopMode(enabled: Boolean) {
-        if (desktopMode == enabled) return
+        if (desktopMode == enabled) {
+            // Keep storage in sync even if memory already matches (e.g. a
+            // fresh manager after process recreation).
+            if (preferences.isDesktopMode() != enabled) {
+                preferences.setDesktopMode(enabled)
+            }
+            return
+        }
         desktopMode = enabled
+        preferences.setDesktopMode(enabled)
         applyDesktopMode()
         Log.i(NavigationPolicy.LOG_TAG, "Desktop site ${if (enabled) "enabled" else "disabled"}")
+    }
+
+    /** Re-reads the persisted choice (e.g. after returning from Settings). */
+    fun syncDesktopModeFromPreferences() {
+        val stored: Boolean = preferences.isDesktopMode()
+        if (stored != desktopMode) {
+            desktopMode = stored
+            applyDesktopMode()
+        }
     }
 
     /** Creates (or reuses) the process-wide runtime and opens a session. */
@@ -65,6 +85,7 @@ class BrowserSessionManager(
         newSession.setContentDelegate(delegate)
         newSession.setNavigationDelegate(delegate)
         newSession.setProgressDelegate(delegate)
+        newSession.setPermissionDelegate(permissionDelegate)
         newSession.open(runtime)
         session = newSession
         // A recreated session starts in mobile mode: re-apply the choice.
@@ -82,7 +103,7 @@ class BrowserSessionManager(
         val decision: NavigationPolicy.Decision = NavigationPolicy.decide(url)
         Log.i(
             NavigationPolicy.LOG_TAG,
-            "navigate input='$rawInput' url='$url' decision=${decision.category}",
+            "navigate url=${UrlValidator.safeLogUrl(url)} decision=${decision.category}",
         )
         if (!decision.allowed) {
             callbacks.onBlockedTopLevel(url, decision.reason)

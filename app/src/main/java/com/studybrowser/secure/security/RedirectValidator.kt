@@ -9,6 +9,12 @@ package com.studybrowser.secure.security
  * - the redirect *target* must pass the full policy on its own;
  * - query parameters that smuggle a second URL (`?url=`, `?continue=`, …)
  *   are extracted and each embedded URL must pass the policy too.
+ *
+ * Google's sign-in frequently chains auth hops through several levels of
+ * percent-encoding (e.g. `continue=https://…?continue%253Dhttps://…` —
+ * double-encoded). The extractor peels encodings recursively until no
+ * further nested candidates appear, so legitimate chains work and malicious
+ * open redirects at any depth are still blocked.
  */
 object RedirectValidator {
 
@@ -22,6 +28,22 @@ object RedirectValidator {
         "continue", "next", "target", "to", "r", "dest", "destination",
         "return", "return_to", "returnurl", "callback", "link",
     )
+
+    /**
+     * Safety ceiling on recursive peeling. Google's sign-in chains
+     * practically top out at 2–3 levels; a value that keeps decoding for
+     * more than this is treated as non-navigational and ignored, so an
+     * attacker cannot craft an arbitrarily deep chain to exhaust the
+     * extractor.
+     */
+    private const val MAX_NESTED_DEPTH: Int = 4
+
+    /**
+     * Safety ceiling on per-candidate value size (characters after
+     * decoding). Prevents huge encoded blobs from driving the decision
+     * path.
+     */
+    private const val MAX_CANDIDATE_LENGTH: Int = 2048
 
     fun validateRedirect(
         currentUrl: String,
@@ -59,11 +81,42 @@ object RedirectValidator {
     }
 
     /**
-     * Extracts candidate nested URLs from query parameters: absolute
-     * `http(s)://…` values, plus schemeless `host.tld[/path]` values for the
-     * keys above (covers `?url=twitter.com/x` style open redirects).
+     * Extracts candidate nested URLs from query parameters, then recurses
+     * into each candidate to peel further encoded layers.
+     *
+     * - Each top-level `?key=value` is inspected for keys in
+     *   [NESTED_URL_PARAM_KEYS].
+     * - The value is percent-decoded up to [MAX_NESTED_DEPTH] times so
+     *   `continue%253Dhttps://…` (double-encoded) becomes `continue=https://…`
+     *   on the next pass.
+     * - Each decoded absolute URL candidate is itself fed back into the
+     *   extractor, so `continue=https://X/?continue=https://Y/…` yields
+     *   both X and Y.
+     * - Duplicate values (same decoded URL) are skipped to break cycles.
+     * - Values exceeding [MAX_CANDIDATE_LENGTH] are dropped.
      */
     fun extractNestedUrlCandidates(url: String): List<String> {
+        val found: LinkedHashSet<String> = linkedSetOf()
+        peel(url, depth = 0, seen = hashSetOf(), out = found)
+        return found.toList()
+    }
+
+    private fun peel(
+        url: String,
+        depth: Int,
+        seen: HashSet<String>,
+        out: LinkedHashSet<String>,
+    ) {
+        if (depth >= MAX_NESTED_DEPTH) return
+        if (!seen.add(url)) return // cycle / re-visit guard
+        val direct: List<String> = extractTopLevelCandidates(url)
+        for (candidate in direct) {
+            out.add(candidate)
+            peel(candidate, depth + 1, seen, out)
+        }
+    }
+
+    private fun extractTopLevelCandidates(url: String): List<String> {
         val query: String = url.substringAfter('?', missingDelimiterValue = "")
         if (query.isEmpty()) return emptyList()
         val found = mutableListOf<String>()
@@ -74,7 +127,7 @@ object RedirectValidator {
             var value: String = pair.substringAfter("=", missingDelimiterValue = "")
             if (value.isEmpty()) continue
             value = SocialMediaBlocklist.percentDecode(value).trim()
-            if (value.length > 2048) continue
+            if (value.length > MAX_CANDIDATE_LENGTH) continue
             if (looksAbsolute(value)) {
                 found.add(value)
             } else if (looksSchemelessUrl(value)) {
