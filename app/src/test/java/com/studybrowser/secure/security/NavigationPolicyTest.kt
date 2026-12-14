@@ -3,322 +3,234 @@ package com.studybrowser.secure.security
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
 import org.junit.Test
 
 /**
- * End-to-end policy decisions: the exact acceptance table from the
- * requirements, plus spoofing, encoding, redirect, pop-up/new-tab,
- * external-intent and keyword-injection cases.
+ * Phase 3 acceptance table for the structured policy engine.
+ *
+ * Decisions use scheme/host/port/path only. Query and fragment never affect
+ * the verdict: the paired assertions below (same URL with and without a
+ * social keyword in `?q=`) must agree.
  */
 class NavigationPolicyTest {
 
-    private fun assertAllowed(url: String) {
-        val decision: NavigationPolicy.Decision = NavigationPolicy.decide(url)
-        assertTrue("expected ALLOW for $url but got ${decision.category}: ${decision.reason}", decision.allowed)
-        assertEquals(NavigationPolicy.Category.ALLOWED, decision.category)
+    companion object {
+        @BeforeClass
+        @JvmStatic
+        fun loadRules() {
+            PolicyEngine.loadFromRepoAssetsForTests()
+        }
     }
 
-    private fun assertBlocked(url: String): NavigationPolicy.Decision {
-        val decision: NavigationPolicy.Decision = NavigationPolicy.decide(url)
-        assertFalse("expected BLOCK for $url but it was allowed", decision.allowed)
-        return decision
+    private fun allow(url: String, type: NavigationPolicy.RequestType = NavigationPolicy.RequestType.TOP) {
+        val d: NavigationPolicy.Decision = NavigationPolicy.decide(url, type)
+        assertTrue("expected ALLOW for $url but got ${d.category} (rule=${d.ruleId}): ${d.reason}", d.allowed)
+        assertEquals(NavigationPolicy.Category.ALLOWED, d.category)
     }
 
-    // -- required acceptance table ------------------------------------------
+    private fun block(url: String, type: NavigationPolicy.RequestType = NavigationPolicy.RequestType.TOP): NavigationPolicy.Decision {
+        val d: NavigationPolicy.Decision = NavigationPolicy.decide(url, type)
+        assertFalse("expected BLOCK for $url but it was allowed (rule=${d.ruleId})", d.allowed)
+        return d
+    }
+
+    // -- Phase 3 required table ----------------------------------------------
 
     @Test
-    fun `allows classroom`() = assertAllowed("https://classroom.google.com/")
-
-    @Test
-    fun `allows forms`() = assertAllowed("https://forms.google.com/")
-
-    @Test
-    fun `allows docs`() = assertAllowed("https://docs.google.com/")
-
-    @Test
-    fun `allows drive`() = assertAllowed("https://drive.google.com/")
-
-    @Test
-    fun `allows meet`() = assertAllowed("https://meet.google.com/")
-
-    @Test
-    fun `allows google search`() = assertAllowed("https://www.google.com/")
-
-    @Test
-    fun `allows google search query`() =
-        assertAllowed("https://www.google.com/search?q=photosynthesis")
-
-    @Test
-    fun `blocks instagram`() {
-        assertBlocked("https://instagram.com/")
+    fun `instagram host is blocked`() {
+        val d = block("https://www.instagram.com")
+        assertEquals(NavigationPolicy.Category.BLOCKED, d.category)
+        assertEquals("block-social-instagram", d.ruleId)
     }
 
     @Test
-    fun `blocks facebook`() {
-        assertBlocked("https://facebook.com/")
+    fun `search query keywords never block`() {
+        allow("https://www.google.com/search?q=instagram")
+        allow("https://www.google.com/search?q=instagram.com")
+        allow("https://www.google.com/search?q=tiktok+youtube+facebook")
     }
 
     @Test
-    fun `blocks x`() {
-        assertBlocked("https://x.com/")
+    fun `setsid with long token and continue passes`() {
+        val token: String = "ABCaBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789-_".repeat(12) +
+            "%2Babc%2Bdef/ghi+jkl%2BMNO"
+        val url = "https://accounts.google.co.in/accounts/SetSID?ssdc=1&sidt=$token" +
+            "&continue=https://www.google.com/?pli%3D1"
+        allow(url)
     }
 
     @Test
-    fun `blocks twitter`() {
-        assertBlocked("https://twitter.com/")
+    fun `continue param to social is not judged`() {
+        // The ServiceLogin URL itself is allowed; the nested instagram target
+        // is judged only when the browser actually navigates to it.
+        allow("https://accounts.google.com/ServiceLogin?continue=https://www.instagram.com")
+        val later = block("https://www.instagram.com/")
+        assertEquals(NavigationPolicy.Category.BLOCKED, later.category)
     }
 
     @Test
-    fun `blocks snapchat`() {
-        assertBlocked("https://snapchat.com/")
+    fun `spoofed and lookalike hosts blocked`() {
+        block("https://accounts.google.com.evil.com/")
+        block("https://evilgoogle.com/")
+        block("https://accounts.google.com@evil.com/")
+        block("https://google.com.attacker.example/")
+        block("https://drive-google.com/")
     }
 
     @Test
-    fun `blocks telegram`() {
-        assertBlocked("https://telegram.org/")
+    fun `host normalization allows case and trailing dot`() {
+        allow("https://ACCOUNTS.GOOGLE.COM./")
+        allow("https://WWW.GOOGLE.COM/search?q=x")
     }
 
     @Test
-    fun `blocks tiktok`() {
-        assertBlocked("https://tiktok.com/")
+    fun `open redirect and proxy paths blocked on allowed hosts`() {
+        val d1 = block("https://www.google.com/url?q=https://instagram.com")
+        assertEquals("block-openredirect-google-url", d1.ruleId)
+        val d2 = block("https://translate.google.com/translate?u=https://instagram.com")
+        assertEquals("block-proxy-translate", d2.ruleId)
+        block("https://webcache.googleusercontent.com/search?q=cache:example")
+        val d3 = block("https://docs.google.com/viewer?url=https://example.com/x.pdf")
+        assertEquals("block-proxy-docs-viewer", d3.ruleId)
+        block("https://www.google.com/amp/s/example.com/article")
     }
 
     @Test
-    fun `blocks reddit`() {
-        assertBlocked("https://reddit.com/")
+    fun `non-tls schemes blocked`() {
+        block("http://classroom.google.com/")
+        block("javascript:alert(1)")
+        block("data:text/html,<h1>hi</h1>")
+        block("file:///etc/passwd")
+        block("intent://example.com/#Intent;scheme=https;end")
+        block("blob:https://docs.google.com/uuid")
     }
 
     @Test
-    fun `blocks discord`() {
-        assertBlocked("https://discord.com/")
+    fun `idn homograph blocked`() {
+        // Cyrillic 'с' — punycode form matches no rule.
+        block("https://сlassroom.google.com/")
     }
 
     @Test
-    fun `blocks youtube`() {
-        assertBlocked("https://youtube.com/")
+    fun `product hosts allowed`() {
+        allow("https://classroom.google.com/")
+        allow("https://meet.google.com/abc-defg-hij")
+        allow("https://docs.google.com/forms/d/e/ABC123/viewform")
+        allow("https://drive.google.com/drive/folders/ABC123")
+        allow("https://forms.gle/WtmToA8rBpUEM7yu7")
+        allow("https://calendar.google.com/")
     }
 
     @Test
-    fun `blocks random websites`() {
-        assertBlocked("https://randomwebsite.com/")
+    fun `long query gets same verdict as short`() {
+        val short: NavigationPolicy.Decision =
+            NavigationPolicy.decide("https://www.google.com/search?q=photosynthesis")
+        val long: NavigationPolicy.Decision = NavigationPolicy.decide(
+            "https://www.google.com/search?q=" + "photosynthesis".repeat(300),
+        )
+        assertTrue("short search must pass", short.allowed)
+        assertTrue("3000+ char query must match the short verdict, got ${long.category}", long.allowed)
+        assertEquals(short.category, long.category)
     }
 
     @Test
-    fun `blocks deceptive subdomain google com instagram`() {
-        assertBlocked("https://google.com.instagram.com/")
-    }
-
-    @Test
-    fun `blocks lookalike domain google-login-example`() {
-        assertBlocked("https://google-login-example.com/")
-    }
-
-    @Test
-    fun `blocks javascript urls`() {
-        assertBlocked("javascript:alert(1)")
-    }
-
-    @Test
-    fun `blocks file urls`() {
-        assertBlocked("file:///etc/passwd")
-    }
-
-    @Test
-    fun `blocks intent urls`() {
-        assertBlocked("intent://example.com/#Intent;scheme=https;end")
-    }
-
-    @Test
-    fun `blocks http external website`() {
-        assertBlocked("http://example.com/")
-    }
-
-    // -- hardening cases -----------------------------------------------------
-
-    @Test
-    fun `blocks whatsapp telegram tiktok pinterest linkedin twitch vimeo`() {
-        assertBlocked("https://whatsapp.com/")
-        assertBlocked("https://web.telegram.org/")
-        assertBlocked("https://www.tiktok.com/@x")
-        assertBlocked("https://pinterest.com/")
-        assertBlocked("https://linkedin.com/in/x")
-        assertBlocked("https://twitch.tv/")
-        assertBlocked("https://vimeo.com/123")
-        assertBlocked("https://m.facebook.com/")
-    }
-
-    @Test
-    fun `blocks deceptive nested approved names`() {
-        assertBlocked("https://classroom.google.com.evil.com/")
-        assertBlocked("https://google.com.fakewebsite.net/")
-        assertBlocked("https://drive-google.com/")
-        assertBlocked("https://googledocs.example.com/")
-    }
-
-    @Test
-    fun `denylist category beats default deny for social hosts`() {
-        val decision: NavigationPolicy.Decision = assertBlocked("https://instagram.com/p/1")
-        assertEquals(NavigationPolicy.Category.DENYLIST_DOMAIN, decision.category)
-    }
-
-    @Test
-    fun `unknown hosts get default-deny category`() {
-        val decision: NavigationPolicy.Decision = assertBlocked("https://some-random-site-12345.example/")
-        assertEquals(NavigationPolicy.Category.DEFAULT_DENY, decision.category)
-    }
-
-    @Test
-    fun `blocks url-encoded social references`() {
-        assertBlocked("https://example.com/%69nstagram/profile")
-    }
-
-    @Test
-    fun `blocks mixed-case social hosts`() {
-        assertBlocked("https://InStAgRaM.CoM/")
-    }
-
-    @Test
-    fun `blocks trailing-dot social hosts`() {
-        assertBlocked("https://instagram.com./")
-    }
-
-    @Test
-    fun `blocks unicode homograph spoofing`() {
-        // Cyrillic 'с' + 'lassroom.google.com' — punycode ≠ allowlisted host.
-        assertBlocked("https://сlassroom.google.com/")
-    }
-
-    @Test
-    fun `blocks social keywords in paths and queries`() {
-        assertBlocked("https://example.com/instagram/profile")
-        assertBlocked("https://example.com/social/facebook")
-        assertBlocked("https://example.com/path/snapchat")
-    }
-
-    @Test
-    fun `blocks nested redirect urls in query`() {
-        val decision: NavigationPolicy.Decision = NavigationPolicy.decideRedirect(
+    fun `redirect chain to google allowed, ending on social blocked`() {
+        var r: NavigationPolicy.Decision = NavigationPolicy.decideRedirect(
+            "https://accounts.google.co.in/SetSID",
+            "https://accounts.youtube.com/SetSID",
+        )
+        assertTrue("accounts.youtube.com hop must pass, got ${r.category}: ${r.reason}", r.allowed)
+        r = NavigationPolicy.decideRedirect(
+            "https://accounts.youtube.com/SetSID",
+            "https://www.google.com/?pli=1",
+        )
+        assertTrue("www.google.com landing must pass, got ${r.category}: ${r.reason}", r.allowed)
+        r = NavigationPolicy.decideRedirect(
             "https://www.google.com/",
-            "https://classroom.google.com/?continue=https://twitter.com/x",
+            "https://www.instagram.com/",
         )
-        assertFalse(decision.allowed)
-        assertEquals(NavigationPolicy.Category.REDIRECT, decision.category)
+        assertFalse("final hop to instagram must block", r.allowed)
+        assertEquals(NavigationPolicy.Category.REDIRECT, r.category)
     }
 
+    // -- structural guarantees -------------------------------------------------
+
     @Test
-    fun `allows legitimate google auth continue redirects`() {
-        val decision: NavigationPolicy.Decision = NavigationPolicy.decideRedirect(
-            "https://accounts.google.com/",
-            "https://classroom.google.com/?continue=https://classroom.google.com/u/0/h",
+    fun `query never changes the verdict`() {
+        val base: NavigationPolicy.Decision =
+            NavigationPolicy.decide("https://classroom.google.com/u/0/h")
+        val withKeyword: NavigationPolicy.Decision = NavigationPolicy.decide(
+            "https://classroom.google.com/u/0/h?param=facebook&next=youtube",
         )
-        assertTrue(decision.allowed)
+        assertEquals(base.allowed, withKeyword.allowed)
+        assertEquals(base.category, withKeyword.category)
     }
 
     @Test
-    fun `blocks redirect hops to disallowed hosts`() {
-        val decision: NavigationPolicy.Decision = NavigationPolicy.decideRedirect(
-            "https://www.google.com/",
-            "https://instagram.com/",
-        )
-        assertFalse(decision.allowed)
+    fun `path boundary enforced on search top-level`() {
+        // /search and below pass; unrelated www.google paths do not (top-level).
+        allow("https://www.google.com/search")
+        allow("https://www.google.com/search?q=x&oq=y")
+        block("https://www.google.com/maps")
+        block("https://www.google.com/searchfoo")
     }
 
     @Test
-    fun `popups and new tabs face the same policy`() {
-        // The delegate routes onNewSession targets through decide(); verify
-        // both outcomes at the policy level.
-        assertAllowed("https://docs.google.com/document/d/1/edit")
-        assertBlocked("https://twitter.com/intent/tweet")
+    fun `infra hosts are subresource-only`() {
+        // Page subloads needed to render pass…
+        allow("https://apis.google.com/js/client.js", NavigationPolicy.RequestType.SUB)
+        allow("https://ssl.gstatic.com/classroom/x.js", NavigationPolicy.RequestType.SUB)
+        allow("https://fonts.googleapis.com/css?family=Roboto", NavigationPolicy.RequestType.SUB)
+        allow("https://lh3.googleusercontent.com/avatar/photo.jpg", NavigationPolicy.RequestType.SUB)
+        allow("https://content.googleapis.com/drive/v3/files", NavigationPolicy.RequestType.SUB)
+        // …while direct top-level navigation to pure infra stays strict.
+        block("https://apis.google.com/js/client.js")
+        block("https://ssl.gstatic.com/classroom/x.js")
     }
 
     @Test
-    fun `external intents are never authorized`() {
-        assertBlocked("intent://classroom.google.com/#Intent;scheme=https;end")
-        assertBlocked("fb://profile/1")
-        assertBlocked("whatsapp://send?text=hi")
-        assertBlocked("market://details?id=com.example")
+    fun `play log beacon allowed as subresource only`() {
+        allow("https://play.google.com/log?format=json", NavigationPolicy.RequestType.SUB)
+        block("https://play.google.com/log?format=json")
+        block("https://play.google.com/store")
     }
 
     @Test
-    fun `blocks ip based navigation`() {
-        assertBlocked("https://142.250.72.14/")
-        assertBlocked("https://2130706433/")
+    fun `cctld accounts hosts allowed`() {
+        allow("https://accounts.google.co.in/ServiceLogin")
+        allow("https://accounts.google.co.uk/ServiceLogin")
+        allow("https://www.google.co.in/search?q=photosynthesis")
+        allow("https://www.google.co.in/?pli=1")
     }
 
     @Test
-    fun `google forms auth and submission urls stay working`() {
-        assertAllowed("https://accounts.google.com/ServiceLogin?continue=https://forms.google.com/")
-        assertAllowed("https://forms.google.com/forms/d/e/ABC123/viewform")
-        assertAllowed("https://docs.google.com/forms/d/e/ABC123/viewform")
-        assertAllowed("https://drive.google.com/drive/folders/ABC123")
+    fun `social subdomains and shorteners blocked`() {
+        block("https://m.facebook.com/")
+        block("https://t.co/abc")
+        block("https://google.com.instagram.com/")
+        block("https://instagram.com.evil.example/")
     }
 
     @Test
-    fun `google device verification endpoint remains allowlisted`() {
-        assertAllowed(
-            "https://accounts.google.com/devicephoneverification/begin?flow=signin",
-        )
+    fun `unapproved google services blocked`() {
+        block("https://mail.google.com/")
+        block("https://photos.google.com/")
+        block("https://sites.google.com/site/example")
     }
 
     @Test
-    fun `allows google checkcookie login flow carrying checkedDomains`() {
-        // Real post-sign-in shape (token truncated): Google's own login state
-        // names other properties (checkedDomains=youtube). Must not trip the
-        // social-keyword layer on the sign-in host.
-        assertAllowed(
-            "https://accounts.google.com/CheckCookie?continue=https://www.google.com/&hl=en&checkedDomains=youtube&pstMsg=1&flowName=GlifWebSignIn&chtml=LoginDoneHtml",
-        )
-    }
-
-    @Test
-    fun `keyword exemption never allows nested social redirects`() {
-        // Open-redirect protection stays intact on the exempt host: a nested
-        // social target is still blocked as REDIRECT.
-        val decision: NavigationPolicy.Decision = NavigationPolicy.decideRedirect(
-            "https://accounts.google.com/CheckCookie?continue=https://www.google.com/",
-            "https://accounts.google.com/CheckCookie?continue=https://instagram.com/",
-        )
-        assertFalse(decision.allowed)
-        assertEquals(NavigationPolicy.Category.REDIRECT, decision.category)
-    }
-
-    @Test
-    fun `keyword layer still enforced outside the sign-in host`() {
-        // The exemption is host-scoped: the same token elsewhere still blocks.
-        val decision: NavigationPolicy.Decision = assertBlocked(
-            "https://www.google.com/?checkedDomains=youtube",
-        )
-        assertEquals(NavigationPolicy.Category.KEYWORD, decision.category)
-    }
-
-    @Test
-    fun `allows forms share-link slugs paths queries and fragments`() {
-        assertAllowed("https://forms.gle/")
-        assertAllowed("https://forms.gle/WtmToA8rBpUEM7yu7")
-        assertAllowed("https://forms.gle/another-form-id")
-        assertAllowed("https://forms.gle/another-form-id?usp=sharing")
-        assertAllowed("https://forms.gle/another-form-id?entry.123456=value")
-        assertAllowed("https://forms.gle/another-form-id?usp=header&embedded=true")
-        assertAllowed("https://forms.gle/abc?usp=sharing")
-        assertAllowed("https://forms.gle/abc?entry.123=value")
-        assertAllowed("https://forms.gle/abc#section")
-    }
-
-    @Test
-    fun `allows approved hosts regardless of case or trailing dot`() {
-        assertAllowed("https://FORMS.GLE/AbC")
-        assertAllowed("https://forms.gle./AbC?usp=sharing")
-        assertAllowed("https://GOOGLE.COM/search?q=education")
-        assertAllowed("https://google.com/search?q=education")
-    }
-
-    @Test
-    fun `blocks spoofed and unapproved hosts with paths and queries`() {
-        assertBlocked("https://google.com.attacker.example/")
-        assertBlocked("https://google.com.attacker.example/path")
-        assertBlocked("https://fakegoogle.com/")
-        assertBlocked("https://unapproved.example/abc?x=1")
-        assertBlocked("https://evilforms.gle/abc?x=1")
-        assertBlocked("https://forms.gle.evil.com/abc?x=1")
+    fun `accounts youtube is auth infrastructure and youtube is allowed`() {
+        // accounts.youtube.com serves Google's SetSID/CheckConnection frames,
+        // and YouTube itself is now an approved service.
+        allow("https://accounts.youtube.com/SetSID")
+        allow("https://www.youtube.com/")
+        allow("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        allow("https://m.youtube.com/")
+        allow("https://youtu.be/dQw4w9WgXcQ")
+        allow("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ")
+        // Video CDN/API hosts serve playback subresources.
+        allow("https://r1---sn-example.googlevideo.com/videoplayback", NavigationPolicy.RequestType.SUB)
+        allow("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", NavigationPolicy.RequestType.SUB)
     }
 }

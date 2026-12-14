@@ -74,12 +74,12 @@ class SecureNavigationDelegate(
         val decision: NavigationPolicy.Decision = if (request.isRedirect) {
             NavigationPolicy.decideRedirect(request.triggerUri ?: url, url)
         } else {
-            NavigationPolicy.decide(url)
+            NavigationPolicy.decide(url, NavigationPolicy.RequestType.TOP)
         }
         Log.i(
             NavigationPolicy.LOG_TAG,
             "onLoadRequest redirect=${request.isRedirect} target=${request.target} " +
-                "decision=${decision.category} url=${UrlValidator.safeLogUrl(url)}",
+                "decision=${decision.category} rule=${decision.ruleId ?: "-"} url=${UrlValidator.safeLogUrl(url)}",
         )
         return if (decision.allowed) {
             null // ALLOW: returning null lets Gecko continue the load.
@@ -98,11 +98,12 @@ class SecureNavigationDelegate(
         request: GeckoSession.NavigationDelegate.LoadRequest,
     ): GeckoResult<AllowOrDeny>? {
         val url: String = request.uri
-        val decision: NavigationPolicy.Decision = NavigationPolicy.decide(url)
+        val decision: NavigationPolicy.Decision =
+            NavigationPolicy.decide(url, NavigationPolicy.RequestType.SUB)
         if (!decision.allowed) {
             Log.i(
                 NavigationPolicy.LOG_TAG,
-                "Subresource blocked: ${UrlValidator.safeLogUrl(url)} (${decision.category})",
+                "Subresource blocked: ${UrlValidator.safeLogUrl(url)} (${decision.category} rule=${decision.ruleId ?: "-"})",
             )
             return GeckoResult.fromValue(AllowOrDeny.DENY)
         }
@@ -111,10 +112,11 @@ class SecureNavigationDelegate(
 
     override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
         val target: String = uri
-        val decision: NavigationPolicy.Decision = NavigationPolicy.decide(target)
+        val decision: NavigationPolicy.Decision =
+            NavigationPolicy.decide(target, NavigationPolicy.RequestType.TOP)
         Log.i(
             NavigationPolicy.LOG_TAG,
-            "onNewSession decision=${decision.category} url=${UrlValidator.safeLogUrl(target)}",
+            "onNewSession decision=${decision.category} rule=${decision.ruleId ?: "-"} url=${UrlValidator.safeLogUrl(target)}",
         )
         if (!decision.allowed) {
             callbacks.onBlockedTopLevel(target, decision.reason)

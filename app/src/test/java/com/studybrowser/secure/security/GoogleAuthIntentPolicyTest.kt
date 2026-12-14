@@ -69,11 +69,18 @@ class GoogleAuthIntentPolicyTest {
                 "https://accounts.google.com/other",
             ),
         )
-        assertNull(
+        // Structured policy never judges the query: a continue= parameter to
+        // a social host does not taint the fallback URL itself. Navigating
+        // to that nested target later is still blocked.
+        assertEquals(
+            "https://accounts.google.com/devicephoneverification/begin?continue=https://instagram.com/",
             GoogleAuthIntentPolicy.safeFallback(
                 endpoint,
                 "https://accounts.google.com/devicephoneverification/begin?continue=https://instagram.com/",
             ),
+        )
+        assertTrue(
+            NavigationPolicy.decide("https://www.instagram.com/").allowed.not(),
         )
     }
 

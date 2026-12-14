@@ -14,8 +14,17 @@ object UrlValidator {
     const val ABOUT_BLANK: String = "about:blank"
 
     sealed interface Result {
-        /** Validated HTTPS URL plus its normalized host. */
-        data class Valid(val url: String, val host: String) : Result
+        /**
+         * Validated URL plus its normalized host, lowercased scheme, and
+         * decoded path ([pathname]). Query and fragment are intentionally
+         * NOT included: policy decisions never use them (see [NavigationPolicy]).
+         */
+        data class Valid(
+            val url: String,
+            val host: String,
+            val scheme: String = "https",
+            val path: String = "/",
+        ) : Result
 
         /** [reason] is shown on the blocked page and written to the log. */
         data class Invalid(val reason: String) : Result
@@ -30,6 +39,10 @@ object UrlValidator {
      *   strict LDH labels);
      * - no IP-address hosts (IPv4, IPv6, decimal/hex integer forms);
      * - default port (443) only.
+     *
+     * Returns the normalized host plus the decoded [pathname] ([Result.Valid.path]).
+     * Query and fragment are parsed by `java.net.URI` but never returned:
+     * callers cannot make decisions on them by construction.
      */
     fun parse(rawInput: String): Result {
         val input: String = rawInput.trim()
@@ -37,7 +50,7 @@ object UrlValidator {
             return Result.Invalid("Empty address")
         }
         if (input.equals(ABOUT_BLANK, ignoreCase = true)) {
-            return Result.Valid(ABOUT_BLANK, "")
+            return Result.Valid(input, "", "about", "/")
         }
         val uri: URI = try {
             URI(input)
@@ -60,7 +73,8 @@ object UrlValidator {
         if (port != -1 && port != 443) {
             return Result.Invalid("Non-default ports are not allowed")
         }
-        return Result.Valid(input, host)
+        val path: String = uri.path?.ifEmpty { "/" } ?: "/"
+        return Result.Valid(input, host, scheme, path)
     }
 
     /**

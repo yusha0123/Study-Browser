@@ -2,86 +2,74 @@ package com.studybrowser.secure.security
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
 import org.junit.Test
 
-/** Redirect-chain and nested-URL extraction behavior. */
+/**
+ * Redirects are re-decided hop by hop on the target URL only.
+ * `continue=`/`url=` parameters are never inspected: they are judged when
+ * (and if) the browser actually navigates to them.
+ */
 class RedirectValidatorTest {
 
-    @Test
-    fun `extracts absolute nested urls`() {
-        val found: List<String> = RedirectValidator.extractNestedUrlCandidates(
-            "https://example.com/redirect?url=https://twitter.com/x",
-        )
-        assertEquals(listOf("https://twitter.com/x"), found)
+    companion object {
+        @BeforeClass
+        @JvmStatic
+        fun loadRules() {
+            PolicyEngine.loadFromRepoAssetsForTests()
+        }
     }
 
     @Test
-    fun `extracts schemeless nested hosts`() {
-        val found: List<String> = RedirectValidator.extractNestedUrlCandidates(
-            "https://example.com/redirect?url=twitter.com/x",
+    fun `redirect between approved hosts is allowed`() {
+        val d: NavigationPolicy.Decision = RedirectValidator.validateRedirect(
+            "https://accounts.google.com/",
+            "https://classroom.google.com/u/0/h",
         )
-        assertEquals(listOf("https://twitter.com/x"), found)
+        assertTrue(d.allowed)
     }
 
     @Test
-    fun `recognizes google continue parameters`() {
-        val found: List<String> = RedirectValidator.extractNestedUrlCandidates(
-            "https://accounts.google.com/ServiceLogin?continue=https://classroom.google.com/u/0/h",
+    fun `redirect to social is blocked as redirect`() {
+        val d: NavigationPolicy.Decision = RedirectValidator.validateRedirect(
+            "https://www.google.com/",
+            "https://instagram.com/",
         )
-        assertEquals(listOf("https://classroom.google.com/u/0/h"), found)
+        assertFalse(d.allowed)
+        assertEquals(NavigationPolicy.Category.REDIRECT, d.category)
     }
 
     @Test
-    fun `ignores plain-text parameter values`() {
-        assertTrue(
-            RedirectValidator.extractNestedUrlCandidates(
-                "https://www.google.com/search?q=photosynthesis",
-            ).isEmpty(),
+    fun `redirect carrying social continue is still allowed`() {
+        // The continue target is not judged now; navigating to it later blocks.
+        val d: NavigationPolicy.Decision = RedirectValidator.validateRedirect(
+            "https://accounts.google.com/ServiceLogin",
+            "https://accounts.google.com/ServiceLogin?continue=https://www.instagram.com/",
         )
-    }
-
-    @Test
-    fun `flags blocked nested urls`() {
-        assertNotNull(
-            RedirectValidator.firstBlockedNestedUrl(
-                "https://example.com/redirect?url=https://twitter.com/x",
-            ),
-        )
-        assertNotNull(
-            RedirectValidator.firstBlockedNestedUrl(
-                "https://example.com/redirect?url=twitter.com/x",
-            ),
-        )
-    }
-
-    @Test
-    fun `passes clean nested urls on allowlisted hosts`() {
-        assertNull(
-            RedirectValidator.firstBlockedNestedUrl(
-                "https://accounts.google.com/x?continue=https://classroom.google.com/u/0/h",
-            ),
-        )
+        assertTrue("continue param must not affect the current hop, got ${d.category}", d.allowed)
+        val later: NavigationPolicy.Decision =
+            NavigationPolicy.decide("https://www.instagram.com/")
+        assertFalse(later.allowed)
     }
 
     @Test
     fun `redirect to javascript is blocked`() {
-        val decision: NavigationPolicy.Decision = RedirectValidator.validateRedirect(
+        val d: NavigationPolicy.Decision = RedirectValidator.validateRedirect(
             "https://www.google.com/",
             "javascript:alert(1)",
         )
-        assertFalse(decision.allowed)
-        assertEquals(NavigationPolicy.Category.REDIRECT, decision.category)
+        assertFalse(d.allowed)
+        assertEquals(NavigationPolicy.Category.REDIRECT, d.category)
     }
 
     @Test
-    fun `redirect between allowlisted hosts is allowed`() {
-        val decision: NavigationPolicy.Decision = RedirectValidator.validateRedirect(
-            "https://accounts.google.com/",
-            "https://classroom.google.com/u/0/h",
+    fun `redirect to open-redirect path is blocked`() {
+        val d: NavigationPolicy.Decision = RedirectValidator.validateRedirect(
+            "https://www.google.com/search?q=x",
+            "https://www.google.com/url?q=https://instagram.com/",
         )
-        assertTrue(decision.allowed)
+        assertFalse(d.allowed)
+        assertEquals(NavigationPolicy.Category.REDIRECT, d.category)
     }
 }

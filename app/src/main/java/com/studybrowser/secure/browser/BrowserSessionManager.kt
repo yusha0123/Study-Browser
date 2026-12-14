@@ -72,6 +72,7 @@ class BrowserSessionManager(
     /** Creates (or reuses) the process-wide runtime and opens a session. */
     @Synchronized
     fun ensureSession(): GeckoSession {
+        ensurePolicyLoaded()
         session?.let { return it }
         val runtime: GeckoRuntime = synchronized(RuntimeHolder) {
             RuntimeHolder.runtime ?: GeckoRuntime.create(context.applicationContext).also {
@@ -100,10 +101,12 @@ class BrowserSessionManager(
      */
     fun navigate(rawInput: String): NavigationPolicy.Decision {
         val url: String = SearchHelper.toNavigationUrl(rawInput)
-        val decision: NavigationPolicy.Decision = NavigationPolicy.decide(url)
+        ensurePolicyLoaded()
+        val decision: NavigationPolicy.Decision =
+            NavigationPolicy.decide(url, NavigationPolicy.RequestType.TOP)
         Log.i(
             NavigationPolicy.LOG_TAG,
-            "navigate url=${UrlValidator.safeLogUrl(url)} decision=${decision.category}",
+            "navigate url=${UrlValidator.safeLogUrl(url)} decision=${decision.category} rule=${decision.ruleId ?: "-"}",
         )
         if (!decision.allowed) {
             callbacks.onBlockedTopLevel(url, decision.reason)
@@ -167,5 +170,13 @@ class BrowserSessionManager(
     private object RuntimeHolder {
         // GeckoRuntime may only be created once per process.
         var runtime: GeckoRuntime? = null
+    }
+
+    private fun ensurePolicyLoaded() {
+        try {
+            com.studybrowser.secure.security.PolicyEngine.init(context.applicationContext)
+        } catch (e: Exception) {
+            Log.w(NavigationPolicy.LOG_TAG, "Policy init failed: ${e.message}")
+        }
     }
 }

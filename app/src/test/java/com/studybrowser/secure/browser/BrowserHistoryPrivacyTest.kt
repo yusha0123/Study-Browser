@@ -21,6 +21,18 @@ class BrowserHistoryPrivacyTest {
     }
 
     @Test
+    fun `skips country-domain and youtube auth hosts`() {
+        assertFalse(
+            BrowserHistory.shouldRecord(
+                "https://accounts.google.co.in/accounts/SetSID?ssdc=1&sidt=abc",
+            ),
+        )
+        assertFalse(
+            BrowserHistory.shouldRecord("https://accounts.youtube.com/SetSID"),
+        )
+    }
+
+    @Test
     fun `keeps approved educational pages`() {
         assertTrue(BrowserHistory.shouldRecord("https://classroom.google.com/"))
         assertTrue(BrowserHistory.shouldRecord("https://drive.google.com/drive/folders/ABC123"))

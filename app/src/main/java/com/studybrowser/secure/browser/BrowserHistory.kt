@@ -89,12 +89,15 @@ class BrowserHistory(context: Context) {
 
         /**
          * Pure, unit-testable record gate. Authentication hosts are skipped
-         * so sign-in tokens in query strings are never persisted.
+         * so sign-in tokens in query strings are never persisted. Any
+         * `accounts.*` host (accounts.google.com, accounts.google.co.in,
+         * accounts.youtube.com, …) is treated as authentication state.
          */
         fun shouldRecord(url: String): Boolean {
             val parsed: UrlValidator.Result = UrlValidator.parse(url.trim())
             if (parsed is UrlValidator.Result.Valid) {
-                if (parsed.host == "accounts.google.com") return false
+                val host: String = parsed.host
+                if (host == "accounts" || host.startsWith("accounts.")) return false
             }
             return true
         }
