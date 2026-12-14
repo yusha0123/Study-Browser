@@ -75,9 +75,10 @@ Helper scripts in `scripts/` set `JAVA_HOME` for you:
 
 ## 6. Debugging
 
-- **Security decisions:** filter logcat with tag `StudyBrowserPolicy`. Every
-  top-level navigation, redirect hop, blocked subresource, popup and download
-  logs its URL, decision category and reason.
+- **Security decisions:** filter logcat with tag `StudyBrowserPolicy`. Top-level
+  navigation, redirect hops, blocked subresources, popups and downloads log
+  only the scheme and host, not URL paths or query parameters (which can carry
+  authentication state).
 - **GeckoView rendering/network:** filter `GeckoView` / `GeckoSession` tags;
   `about:config`-style internals are not exposed in this app by design.
 - Breakpoints: standard — `NavigationPolicy.decide()` is pure JVM code and
